@@ -1,0 +1,49 @@
+#!/usr/bin/make -f
+
+export CGO_ENABLED = 0
+export GOTOOLCHAIN = local
+
+VERSION := $(shell dpkg-parsechangelog -SVersion)
+LDFLAGS := -s -w \
+	-X github.com/devinatencio/lsdx/internal/version.Version=$(VERSION)
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	go build -trimpath -buildvcs=false -ldflags "$(LDFLAGS)" -o bin/lsdx ./cmd/lsdx
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	go test ./...
+endif
+
+# The repository Makefile has an install target that writes to GOPATH, so
+# install the files explicitly instead.
+override_dh_auto_install:
+	install -Dpm0755 bin/lsdx debian/lsdx/usr/bin/lsdx
+	install -Dpm0644 README.md debian/lsdx/usr/share/doc/lsdx/README.md
+	install -Dpm0644 docs/CLI_REFERENCE.md debian/lsdx/usr/share/doc/lsdx/CLI_REFERENCE.md
+	install -Dpm0644 docs/CONFIGURATION.md debian/lsdx/usr/share/doc/lsdx/CONFIGURATION.md
+	install -Dpm0644 docs/THEMES.md debian/lsdx/usr/share/doc/lsdx/THEMES.md
+	install -Dpm0644 docs/example-theme.yaml debian/lsdx/usr/share/doc/lsdx/examples/theme.yaml
+	install -Dpm0644 man/lsdx.1 debian/lsdx/usr/share/man/man1/lsdx.1
+	install -dpm0755 debian/lsdx/usr/share/bash-completion/completions
+	bin/lsdx completion bash > debian/lsdx/usr/share/bash-completion/completions/lsdx
+	install -dpm0755 debian/lsdx/usr/share/zsh/vendor-completions
+	bin/lsdx completion zsh > debian/lsdx/usr/share/zsh/vendor-completions/_lsdx
+	install -dpm0755 debian/lsdx/usr/share/fish/vendor_completions.d
+	bin/lsdx completion fish > debian/lsdx/usr/share/fish/vendor_completions.d/lsdx.fish
+	chmod 0644 debian/lsdx/usr/share/bash-completion/completions/lsdx \
+	           debian/lsdx/usr/share/zsh/vendor-completions/_lsdx \
+	           debian/lsdx/usr/share/fish/vendor_completions.d/lsdx.fish
+
+override_dh_compress:
+	dh_compress -X.md -X.yaml
+
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym
+
+override_dh_auto_clean:
+	rm -rf bin
+	dh_auto_clean

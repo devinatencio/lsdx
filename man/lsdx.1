@@ -1,0 +1,181 @@
+.TH LSDX 1 "December 2026" "lsdx 1.0.0" "User Commands"
+.SH NAME
+lsdx \- fast, colorful directory lister
+.SH SYNOPSIS
+.B lsdx
+[\fIflags\fR] [\fIpath\fR...]
+.br
+.B lsdx explore
+[\fIpath\fR]
+.br
+.B lsdx themes | doctor | config
+.SH DESCRIPTION
+.B lsdx
+lists directories into a grid by default and provides long, tree, smart,
+visual, heatmap, JSON and recursive-find views. The scanner is read-only,
+never follows symlinks during traversal, and only collects metadata or file
+content when a view asks for it. Expensive features are opt-in.
+.SH VIEWS
+.TP
+.B \-\-long, \-l
+Permissions, owner, group, size, time and name.
+.TP
+.B \-\-tree [\-\-depth N] [\-\-sizes]
+Recursive tree; optional directory totals.
+.TP
+.B \-R, \-\-recursive
+Recursive flat listing with a header before each directory, like
+.BR "ls \-R" .
+Combines with the grid, one-line, long and smart layouts.
+.TP
+.B \-\-compare A B
+Diff two directory trees: \fB\-\fR only in A, \fB+\fR only in B, \fB~\fR changed.
+.TP
+.B \-\-watch [\-\-watch-interval DUR]
+Re-list a single path and redraw when the output changes; Ctrl+C stops.
+.TP
+.B \-\-visual
+Recursive overview with totals, counts and bars.
+.TP
+.B \-\-smart [\-\-mime]
+Long view with detected type or MIME.
+.TP
+.B \-\-heatmap [\-\-allocated] [\-\-top N] [\-\-nested]
+Recursive disk usage and rankings.
+.TP
+.B \-\-find QUERY [\-\-find-mode auto|exact|glob|substring|fuzzy] [\-\-find-format long|short|path]
+Recursive search. An exact basename or \fB\-\-find-limit\fR stops the walk early.
+.TP
+.B \-\-json
+Versioned machine-readable output. Multiple paths produce a \fBsections\fR document.
+.TP
+.B \-\-interactive, lsdx explore
+Full-screen explorer with previews, fuzzy filtering and find.
+.TP
+.B \-\-choose
+Interactive picker; accepted paths are printed to stdout and the UI uses stderr.
+.SH FILTERING
+.TP
+.B \-\-ignore GLOB
+Repeatable base-name or root-relative glob.
+.TP
+.B \-\-git-ignore
+Honor .gitignore files from the listing root downward.
+.TP
+.B \-\-only all|dirs|files
+Flat-listing result filter.
+.SH PRESENTATION
+.TP
+.B \-\-theme NAME|PATH
+Built-in theme, user theme ID, or a YAML theme path.
+.TP
+.B \-\-icons auto|always|never, \-\-no-icons
+Nerd Font icons.
+.TP
+.B \-\-color auto|always|never, \-\-no-color
+Color profile selection. Honors NO_COLOR.
+.TP
+.B \-F, \-\-classify
+Append ls-style type suffixes.
+.TP
+.B \-\-hyperlink auto|always|never
+OSC 8 file links around names.
+.TP
+.B \-\-time-style STYLE, \-\-full-time
+Long-view timestamps: default, iso, long-iso, full-iso, long, relative, +FORMAT.
+.TP
+.B \-u, \-\-access-time | \-c, \-\-change-time
+Long view shows access time or inode change time instead of modification time.
+.TP
+.B \-\-quoting-style literal|shell|shell-escape|c|escape
+Quote names that contain spaces or control characters.
+.TP
+.B \-\-block-size SIZE, \-k, \-\-si
+Round sizes to SIZE blocks (e.g. 1K, 1M), use 1024-byte blocks (\-k), or decimal
+SI units (\-\-si).
+.TP
+.B \-\-ls-colors auto|always|never
+Color names from the LS_COLORS environment variable.
+.TP
+.B \-\-pager auto|always|never
+Page long output through $PAGER (default less \-R).
+.TP
+.B \-\-meta-color theme|text
+Long metadata colors: theme roles or the body-text color.
+.TP
+.B \-\-inode, \-\-links, \-\-blocks, \-\-total
+Extra long-view columns and a per-section total.
+.SH ORDERING
+.TP
+.B \-\-sort KEYS
+Comma-separated keys: name, size, time, ctime, birthtime, type, ext, none.
+.TP
+.B \-r, \-\-reverse, \-\-dirs-first
+Reverse the order or group directories first.
+.SH SUBCOMMANDS
+.TP
+.B themes [\-\-json] [\-\-verbose]
+List built-in and user themes. \-\-verbose prints every role and contrast warnings.
+.TP
+.B theme use <id|path> [\-\-dry-run] | current | preview <id|path>
+Write or inspect the default theme; preview renders a sample listing.
+Comments are preserved and the write is atomic; \fBLSDX_THEME\fR still
+overrides the file.
+.TP
+.B doctor [path] [\-\-json]
+Show resolved terminal, color, icon, link, theme, git and config facts.
+.TP
+.B config init | path | check [\-\-json]
+Create, locate or validate the configuration and show value provenance.
+.TP
+.B alias install NAME | remove NAME | list
+Create or remove a user-level short command name in $XDG_BIN_HOME or
+~/.local/bin. Packages do not install short names globally.
+.TP
+.B find <query> [path...]
+Recursive search; same as \fB\-\-find\fR. Supports \fB\-\-mode\fR,
+\fB\-\-format\fR, \fB\-\-limit\fR, \fB\-\-fast\fR, \fB\-\-include-cloud\fR,
+\fB\-\-ignore\fR, \fB\-\-git-ignore\fR, \fB\-\-only\fR and \fB\-\-depth\fR.
+Cloud-sync directories are skipped by default.
+.TP
+.B completion shell
+Generate shell completion.
+.SH FILES
+.TP
+.I ~/.config/lsdx/config.yaml
+Configuration file (or $XDG_CONFIG_HOME/lsdx/config.yaml).
+.TP
+.I ~/.config/lsdx/themes/*.yaml
+User themes, loaded by filename ID.
+.TP
+.I ~/.local/bin/\fIname\fR
+Optional user-level alias created by \fBlsdx alias install\fR.
+.SH EXAMPLES
+.EX
+lsdx \-la
+lsdx \-l \-u \-\-time-style=iso
+lsdx \-R
+lsdx \-lR \-\-sort=size
+lsdx \-\-compare old/ new/
+lsdx \-\-watch ~/build
+lsdx \-\-tree \-\-depth 3 src
+lsdx \-\-heatmap \-\-ignore node_modules
+lsdx / \-\-find Cryptex.dmg
+lsdx \-\-find '*.dmg' \-\-find-format path
+lsdx \-\-theme ./forest.yaml
+lsdx theme preview nord
+lsdx themes \-\-verbose
+lsdx doctor
+lsdx config check
+lsdx alias install lsx
+.EE
+.SH EXIT STATUS
+0 on success (warnings included), 1 for a runtime failure, 2 for usage or
+configuration errors, 130 when interrupted.
+.SH SEE ALSO
+.BR ls (1),
+.BR find (1),
+.BR git-status (1)
+.PP
+Full documentation: /usr/share/doc/lsdx/ and
+https://github.com/devinatencio/lsdx

@@ -1,0 +1,20 @@
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+.DS_Store
+.idea/
+.vscode/
+
+# Debian build artifacts
+debian/.debhelper/
+debian/debhelper-build-stamp
+debian/files
+debian/lsdx/
+debian/*.debhelper.log
+debian/*.substvars
+*.deb
+
+# RPM build artifacts
+*.rpm

@@ -1,0 +1,77 @@
+# Shared nfpm configuration for local .deb/.rpm artifacts.
+#
+# The Makefile rewrites arch/version into dist/nfpm.yaml before packaging:
+#
+#   make package-nfpm                 # linux/amd64
+#   make package-nfpm PKG_ARCH=arm64  # linux/arm64
+#
+# nfpm (https://nfpm.goreleaser.com) is a single Go binary, so these packages
+# can be built on macOS or Linux without rpmbuild, dpkg or root. The native
+# packaging under packaging/rpm and debian/ remains available for distro builds.
+name: lsdx
+arch: amd64
+platform: linux
+version: 1.0.0
+release: "1"
+section: utils
+priority: optional
+maintainer: Devin Atencio <devin@users.noreply.github.com>
+vendor: Devin Atencio
+homepage: https://github.com/devinatencio/lsdx
+license: MIT
+description: |
+  A fast, colorful directory lister: grid, long, tree, smart, visual, heatmap,
+  JSON and find views; YAML themes; Nerd Font icons; read-only Git status; a
+  full-screen explorer; LS_COLORS import and pager integration. Static binary,
+  read-only by construction.
+
+contents:
+  - src: dist/lsdx
+    dst: /usr/bin/lsdx
+    file_info:
+      mode: 0755
+  - src: man/lsdx.1
+    dst: /usr/share/man/man1/lsdx.1
+    file_info:
+      mode: 0644
+  - src: dist/completions/lsdx.bash
+    dst: /usr/share/bash-completion/completions/lsdx
+    file_info:
+      mode: 0644
+  - src: dist/completions/_lsdx
+    dst: /usr/share/zsh/site-functions/_lsdx
+    file_info:
+      mode: 0644
+  - src: dist/completions/lsdx.fish
+    dst: /usr/share/fish/vendor_completions.d/lsdx.fish
+    file_info:
+      mode: 0644
+  - src: README.md
+    dst: /usr/share/doc/lsdx/README.md
+    file_info:
+      mode: 0644
+  - src: docs/CLI_REFERENCE.md
+    dst: /usr/share/doc/lsdx/CLI_REFERENCE.md
+    file_info:
+      mode: 0644
+  - src: docs/CONFIGURATION.md
+    dst: /usr/share/doc/lsdx/CONFIGURATION.md
+    file_info:
+      mode: 0644
+  - src: docs/THEMES.md
+    dst: /usr/share/doc/lsdx/THEMES.md
+    file_info:
+      mode: 0644
+  - src: docs/example-theme.yaml
+    dst: /usr/share/doc/lsdx/examples/theme.yaml
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/doc/lsdx/LICENSE
+    file_info:
+      mode: 0644
+
+rpm:
+  group: Applications/System
+  summary: Fast, colorful ls alternative with Git and disk-usage views
+  packager: Devin Atencio <devin@users.noreply.github.com>

@@ -1,0 +1,278 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/devinatencio/lsdx/docs/json-schema.json",
+  "title": "LSDX JSON output",
+  "description": "Documents emitted by `lsdx --json`, `lsdx --heatmap --json` and `lsdx themes --json`. schema_version is 1; additive fields keep it stable and breaking changes bump it.",
+  "oneOf": [
+    { "$ref": "#/$defs/listing" },
+    { "$ref": "#/$defs/heatmap" },
+    { "$ref": "#/$defs/find" },
+    { "$ref": "#/$defs/sections" },
+    { "$ref": "#/$defs/themes" },
+    { "$ref": "#/$defs/configCheck" },
+    { "$ref": "#/$defs/doctor" }
+  ],
+  "$defs": {
+    "listing": {
+      "type": "object",
+      "required": ["schema_version", "root", "entries"],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "root": { "type": "string", "description": "Absolute path that was scanned." },
+        "is_file": { "type": "boolean", "description": "The target was a file rather than a directory." },
+        "truncated": { "type": "boolean", "description": "The entry cap was reached." },
+        "warnings": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "repo": { "$ref": "#/$defs/repo" },
+        "entries": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/entry" }
+        }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "required": ["name", "path", "kind", "depth", "parent"],
+      "properties": {
+        "name": { "type": "string" },
+        "path": { "type": "string", "description": "Slash path relative to root." },
+        "kind": {
+          "type": "string",
+          "enum": ["file", "dir", "symlink", "broken-symlink", "external-symlink", "socket", "fifo", "device", "char-device", "unknown"]
+        },
+        "size": { "type": "integer", "description": "Apparent bytes; omitted when not requested." },
+        "mode": { "type": "string", "description": "ls-style permission string." },
+        "mtime": { "type": "string", "format": "date-time" },
+        "uid": { "type": "integer" },
+        "gid": { "type": "integer" },
+        "nlink": { "type": "integer" },
+        "target": { "type": "string", "description": "Symlink target as stored on disk." },
+        "git": {
+          "type": "string",
+          "enum": ["clean", "staged", "modified", "untracked", "renamed", "deleted", "conflict"]
+        },
+        "detected": { "$ref": "#/$defs/detected" },
+        "error": { "type": "string" },
+        "depth": { "type": "integer", "minimum": 1 },
+        "parent": { "type": "integer", "description": "Index into entries; -1 for a direct child of root." }
+      }
+    },
+    "detected": {
+      "type": "object",
+      "properties": {
+        "description": { "type": "string" },
+        "mime": { "type": "string" },
+        "language": { "type": "string" },
+        "interpreter": { "type": "string" },
+        "binary": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["name", "shebang", "magic", "mime", "none"] }
+      }
+    },
+    "repo": {
+      "type": "object",
+      "required": ["root"],
+      "properties": {
+        "root": { "type": "string" },
+        "branch": { "type": "string" },
+        "upstream": { "type": "string" },
+        "head": { "type": "string" },
+        "ahead": { "type": "integer" },
+        "behind": { "type": "integer" }
+      }
+    },
+    "heatmap": {
+      "type": "object",
+      "required": ["schema_version", "root", "total", "files", "dirs", "allocated", "partial", "top", "nested", "dir_roots", "largest_directories", "largest_files"],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "root": { "type": "string" },
+        "total": { "type": "integer", "minimum": 0 },
+        "files": { "type": "integer", "minimum": 0 },
+        "dirs": { "type": "integer", "minimum": 0 },
+        "allocated": { "type": "boolean", "description": "true when sizes are st_blocks*512." },
+        "partial": { "type": "boolean", "description": "Totals are lower bounds because of depth, unreadable paths or truncation." },
+        "depth": { "type": "integer", "minimum": 1, "description": "Omitted when the walk was unlimited." },
+        "top": { "type": "integer", "minimum": 1 },
+        "nested": { "type": "boolean" },
+        "dir_roots": { "type": "integer", "minimum": 0 },
+        "git_excluded": { "type": "boolean" },
+        "truncated": { "type": "boolean" },
+        "warnings": { "type": "array", "items": { "type": "string" } },
+        "largest_directories": { "type": "array", "items": { "$ref": "#/$defs/heatItem" } },
+        "largest_files": { "type": "array", "items": { "$ref": "#/$defs/heatItem" } }
+      }
+    },
+    "heatItem": {
+      "type": "object",
+      "required": ["path", "size", "percent"],
+      "properties": {
+        "path": { "type": "string" },
+        "size": { "type": "integer", "minimum": 0 },
+        "percent": { "type": "number", "minimum": 0, "maximum": 100, "description": "Share of the whole tree, rounded to two decimals." },
+        "unscanned": { "type": "boolean", "description": "Directory contents are unknown; size is a lower bound." }
+      }
+    },
+    "find": {
+      "type": "object",
+      "required": ["schema_version", "mode", "query", "roots", "matches"],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "mode": { "type": "string", "enum": ["auto", "exact", "glob", "substring", "fuzzy"] },
+        "query": { "type": "string" },
+        "roots": { "type": "array", "items": { "type": "string" } },
+        "truncated": { "type": "boolean", "description": "The match limit was reached." },
+        "matches": { "type": "array", "items": { "$ref": "#/$defs/findMatch" } }
+      }
+    },
+    "findMatch": {
+      "type": "object",
+      "required": ["path", "name", "kind", "score"],
+      "properties": {
+        "path": { "type": "string", "description": "Absolute path." },
+        "name": { "type": "string" },
+        "kind": {
+          "type": "string",
+          "enum": ["file", "dir", "symlink", "broken-symlink", "external-symlink", "socket", "fifo", "device", "char-device", "unknown"]
+        },
+        "score": { "type": "integer" }
+      }
+    },
+    "configCheck": {
+      "type": "object",
+      "required": ["schema_version", "path", "exists", "values"],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "path": { "type": "string" },
+        "exists": { "type": "boolean" },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key", "value", "source"],
+            "properties": {
+              "key": { "type": "string" },
+              "value": { "type": "string" },
+              "source": { "type": "string", "enum": ["default", "file", "env"] }
+            }
+          }
+        }
+      }
+    },
+    "doctor": {
+      "type": "object",
+      "required": ["schema_version", "version", "config", "target", "terminal", "resolved", "git"],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "version": { "type": "string" },
+        "config": {
+          "type": "object",
+          "required": ["path", "exists"],
+          "properties": {
+            "path": { "type": "string" },
+            "exists": { "type": "boolean" },
+            "error": { "type": "string" }
+          }
+        },
+        "target": {
+          "type": "object",
+          "required": ["path", "kind"],
+          "properties": {
+            "path": { "type": "string" },
+            "kind": { "type": "string", "enum": ["directory", "file", "missing"] }
+          }
+        },
+        "terminal": {
+          "type": "object",
+          "required": ["tty", "width", "height", "width_source", "utf8", "no_color", "no_icons"],
+          "properties": {
+            "tty": { "type": "boolean" },
+            "width": { "type": "integer" },
+            "height": { "type": "integer" },
+            "width_source": { "type": "string", "enum": ["ioctl", "columns", "default"] },
+            "term": { "type": "string" },
+            "colorterm": { "type": "string" },
+            "term_program": { "type": "string" },
+            "vte_version": { "type": "string" },
+            "locale": { "type": "string" },
+            "utf8": { "type": "boolean" },
+            "no_color": { "type": "boolean" },
+            "no_icons": { "type": "boolean" }
+          }
+        },
+        "resolved": {
+          "type": "object",
+          "required": ["color", "icons", "hyperlinks", "theme", "theme_custom"],
+          "properties": {
+            "color": { "type": "string" },
+            "icons": { "type": "boolean" },
+            "hyperlinks": { "type": "boolean" },
+            "theme": { "type": "string" },
+            "theme_source": { "type": "string" },
+            "theme_custom": { "type": "boolean" },
+            "theme_error": { "type": "string" }
+          }
+        },
+        "git": {
+          "type": "object",
+          "properties": {
+            "executable": { "type": "string" },
+            "repo": { "type": "string" }
+          }
+        }
+      }
+    },
+    "sections": {
+      "type": "object",
+      "required": ["schema_version", "sections"],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "sections": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/listing" },
+              { "$ref": "#/$defs/heatmap" }
+            ]
+          }
+        }
+      }
+    },
+    "themes": {
+      "type": "object",
+      "required": ["schema_version", "default", "themes"],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "default": { "type": "string" },
+        "active": { "type": "string", "description": "Effective theme from config/env." },
+        "themes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "description", "roles"],
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "description": { "type": "string" },
+              "default": { "type": "boolean" },
+              "custom": { "type": "boolean", "description": "Loaded from a user theme file." },
+              "source": { "type": "string", "description": "Path for custom themes." },
+              "roles": {
+                "type": "object",
+                "additionalProperties": { "type": "string", "pattern": "^#[0-9a-f]{6}$" }
+              },
+              "attributes": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": { "type": "string", "enum": ["bold", "dim", "italic", "underline"] }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

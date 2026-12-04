@@ -1,0 +1,26 @@
+Source: lsdx
+Section: utils
+Priority: optional
+Maintainer: Devin Atencio <devin@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               golang-go (>= 2:1.26~),
+               ca-certificates
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/devinatencio/lsdx
+Vcs-Git: https://github.com/devinatencio/lsdx.git
+Vcs-Browser: https://github.com/devinatencio/lsdx
+
+Package: lsdx
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Recommends: git
+Description: fast, colorful ls alternative with Git and disk-usage views
+ LSDX is a read-only directory lister with grid, long, tree, smart, visual,
+ JSON, recursive-find and disk-usage views; built-in and user YAML themes;
+ Nerd Font icons; read-only Git status markers; a full-screen explorer; and
+ doctor/config diagnostics.
+ .
+ The default view is fast and ls-familiar. Expensive features such as content
+ detection, Git and recursive disk usage are opt-in. The binary is static and
+ embeds its built-in themes and configuration template.

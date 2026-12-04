@@ -1,0 +1,118 @@
+# LSDX configuration
+#
+# Precedence: command-line flags > LSDX_* environment variables
+#             > this file > built-in defaults.
+#
+# Path: $XDG_CONFIG_HOME/lsdx/config.yaml (default ~/.config/lsdx/config.yaml)
+# Unknown keys are rejected, so typos fail loudly instead of being ignored.
+
+# Built-in themes: tokyo-night, carbon, cyberpunk, dracula, catppuccin, minimal,
+# gruvbox-dark, paper
+# User themes: $XDG_CONFIG_HOME/lsdx/themes/<id>.yaml
+theme: tokyo-night
+
+# Nerd Font glyphs: auto (TTY + UTF-8), always, never
+icons: auto
+
+# Color: auto (TTY, honors NO_COLOR), always, never
+color: auto
+
+# Suppress non-fatal warnings (unreadable directories, git fallbacks).
+# Output truncation is still reported, because it changes the listing.
+quiet: false
+
+listing:
+  long: false
+  all: false
+  tree: false
+  visual: false
+  smart: false
+
+  # Show MIME types instead of descriptions in --smart.
+  mime: false
+
+  # Levels shown by --tree. 0 means unlimited (hard-capped at 256).
+  depth: 4
+
+  # Comma-separated: name, size, time, ctime, birthtime, type, ext, none.
+  # Later keys break ties, e.g. "type,name".
+  sort: name
+
+  # Group directories before files.
+  dirs_first: false
+
+  # Show owner and group columns in --long and --tree --long.
+  owner: true
+
+  # Print numeric UID/GID instead of names (like ls -n); implies --long.
+  numeric_owner: false
+
+  # Paint sizes relative to the largest file: warm >=15%, hot >=50%, with a
+  # 1 MiB floor. Applies to --long/--smart; implies --long when enabled.
+  size_color: false
+
+  # Six-cell size bars before the size column. Applies to --long/--smart and
+  # implies --long; dropped automatically on narrow terminals.
+  bars: false
+
+  # Render symlink targets (read-only; links are never followed).
+  link_targets: true
+
+  # Extra ignore globs. A pattern without "/" matches a base name at any depth;
+  # a pattern with "/" is relative to the listing root. "**" crosses directories.
+  # Example: ["node_modules", "*.log", "build/*"]
+  ignore: []
+
+  # Also honor .gitignore files from the listing root downward (read-only).
+  # Negation and nested overrides follow git semantics.
+  git_ignore: false
+
+  # Flat listings only: all, dirs, files. Recursive views reject dirs/files.
+  only: all
+
+  # Type suffixes in non-long views: auto (when icons are off), always, never.
+  # --classify / -F sets always; --no-classify sets never.
+  classify: auto
+
+  # OSC 8 file links around names: auto (known terminals), always, never.
+  hyperlink: auto
+
+  # Long-view timestamps: default, iso, long-iso, full-iso, long, relative,
+  # +FORMAT (strftime-style, e.g. "+%Y-%m-%d %H:%M"). --full-time is full-iso.
+  time_style: default
+
+  # Long-view metadata colors: theme or text.
+  #   theme - permissions, owner/group, size and date use their theme roles
+  #   text  - those columns use the theme's body-text color (normal white)
+  #           while names keep their semantic colors. white/foreground are
+  #           accepted aliases for text. Env: LSDX_META_COLOR.
+  meta_color: theme
+
+  # Extra long-view columns. Each implies --long when enabled.
+  inode: false
+  links: false
+  blocks: false
+
+  # Print "total N" before each long-view section.
+  total: false
+
+performance:
+  # Worker goroutines for metadata batches and recursive scans. 0 = auto
+  # (min(8, NumCPU)). Higher is not always faster on local SSDs.
+  workers: 0
+
+  # Safety cap for huge directories. Hitting it truncates output instead of
+  # exhausting memory.
+  max_entries: 500000
+
+git:
+  # Kill switch for --git. Git is never consulted unless --git is passed,
+  # and collection is read-only (the index is never refreshed).
+  enabled: true
+
+heatmap:
+  # Rows kept in the largest-directories and largest-files rankings.
+  top: 10
+
+  # Count allocated blocks (st_blocks) instead of apparent file sizes.
+  allocated: false

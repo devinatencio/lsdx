@@ -1,0 +1,557 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/devinatencio/lsdx/internal/entry"
+	fsx "github.com/devinatencio/lsdx/internal/fs"
+	"github.com/devinatencio/lsdx/internal/fuzzy"
+	"github.com/devinatencio/lsdx/internal/render"
+	"github.com/devinatencio/lsdx/internal/term"
+	"github.com/devinatencio/lsdx/internal/text"
+	"github.com/devinatencio/lsdx/internal/theme"
+)
+
+type findHit struct {
+	path  string
+	name  string
+	kind  entry.Kind
+	score int
+}
+
+// newFindCmd exposes the same finder as a subcommand:
+//
+//	lsdx find Cryptex.dmg /
+//	lsdx find '*.dmg' ~/Code --format path
+func newFindCmd() *cobra.Command {
+	f := &flagValues{
+		sort:       "name",
+		depth:      0,
+		theme:      theme.Default,
+		icons:      "auto",
+		color:      "auto",
+		images:     "auto",
+		only:       "all",
+		findMode:   "auto",
+		findFormat: "long",
+		findLimit:  0,
+	}
+	cmd := &cobra.Command{
+		Use:   "find <query> [path...]",
+		Short: "recursively find entries by name or path",
+		Long: `Recursively find entries under each path (default ".").
+
+A filename-like query is an exact basename match (case-insensitive), a query
+with a slash matches the root-relative path, and a query with glob
+metacharacters is a glob. Use --mode substring or --mode fuzzy for partial
+matching. Cloud-sync directories are skipped by default because a blocked
+provider read cannot be interrupted; --include-cloud opts back in. Matches
+stream as they are found; the walk runs to the end unless --limit caps it.
+The default output is a long listing with the full absolute path; use --format
+path for scripting.`,
+		Example: `  lsdx find Cryptex.dmg /
+  lsdx find '*.dmg' ~/Code
+  lsdx find Cryptex.dmg --format path
+  lsdx find Cryptex.dmg --mode fuzzy --limit 5`,
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) < 1 {
+				return usagef("find requires a query and optional paths")
+			}
+			return nil
+		},
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if cfgPath, err := cmd.Flags().GetString("config"); err == nil {
+				f.configPath = cfgPath
+			}
+			f.find = args[0]
+			paths := args[1:]
+			cfg, err := loadConfig(f)
+			if err != nil {
+				return err
+			}
+			env := detectEnv(cmd, false)
+			opts, err := resolve(f, cmd.Flags().Changed, cfg, env, paths)
+			if err != nil {
+				return err
+			}
+			if opts.mode != ModeFind {
+				return fmt.Errorf("internal: find resolved to %s", opts.mode)
+			}
+			return runFind(cmd, opts)
+		},
+	}
+	fs := cmd.Flags()
+	fs.BoolVarP(&f.all, "all", "a", false, "include hidden entries (find already does)")
+	fs.StringArrayVar(&f.ignore, "ignore", nil, "ignore glob (repeatable): base name or root-relative path")
+	fs.BoolVar(&f.gitIgnore, "git-ignore", false, "honor .gitignore files from the search root")
+	fs.StringVar(&f.only, "only", "all", "result kinds: all, dirs, files")
+	fs.IntVar(&f.depth, "depth", 0, "maximum depth (0 = unlimited)")
+	fs.StringVar(&f.findMode, "mode", "auto", "matching mode: auto, exact, glob, substring, fuzzy")
+	fs.StringVar(&f.findFormat, "format", "long", "output: long, short, path")
+	fs.BoolVar(&f.findFast, "fast", false, "skip common VCS/build/cache directories")
+	fs.BoolVar(&f.findCloud, "include-cloud", false, "include iCloud/cloud-sync directories")
+	fs.IntVar(&f.findLimit, "limit", 0, "maximum matches (0 = unlimited)")
+	fs.BoolVar(&f.json, "json", false, "machine-readable JSON")
+	fs.StringVar(&f.theme, "theme", theme.Default, "color theme")
+	_ = cmd.RegisterFlagCompletionFunc("theme", completeThemes)
+	fs.StringVar(&f.icons, "icons", "auto", "icons: auto, always, never")
+	fs.BoolVar(&f.noIcons, "no-icons", false, "disable icons")
+	fs.StringVar(&f.color, "color", "auto", "color: auto, always, never")
+	fs.BoolVar(&f.noColor, "no-color", false, "disable color")
+	fs.BoolVarP(&f.classify, "classify", "F", false, "append type suffixes")
+	fs.BoolVar(&f.noClassify, "no-classify", false, "never append type suffixes")
+	fs.StringVar(&f.hyperlink, "hyperlink", "auto", "OSC 8 links: auto, always, never")
+	fs.StringVar(&f.timeStyle, "time-style", "default", "long-format timestamps")
+	fs.StringVar(&f.metaColor, "meta-color", "theme", "long metadata colors: theme, text")
+	fs.BoolVar(&f.fullTime, "full-time", false, "full ISO timestamp")
+	fs.BoolVar(&f.noOwner, "no-owner", false, "hide owner/group in long output")
+	fs.BoolVarP(&f.numericOwner, "numeric-owner", "n", false, "numeric UID/GID")
+	fs.BoolVarP(&f.quiet, "quiet", "q", false, "suppress non-fatal warnings")
+	return cmd
+}
+
+type findDoc struct {
+	SchemaVersion int         `json:"schema_version"`
+	Mode          string      `json:"mode"`
+	Query         string      `json:"query"`
+	Roots         []string    `json:"roots"`
+	Truncated     bool        `json:"truncated,omitempty"`
+	Matches       []findMatch `json:"matches"`
+}
+
+// findFormat selects what a plain --find prints. Long keeps the full absolute
+// path as the name and never truncates it, even when the line is wider than the
+// terminal; path is the script-friendly raw form.
+type findFormat uint8
+
+const (
+	findFormatLong findFormat = iota
+	findFormatPath
+	findFormatShort
+)
+
+func parseFindFormat(s string) (findFormat, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", "long":
+		return findFormatLong, nil
+	case "path", "paths":
+		return findFormatPath, nil
+	case "short", "name":
+		return findFormatShort, nil
+	default:
+		return findFormatLong, fmt.Errorf("find format %q (want long, short or path)", s)
+	}
+}
+
+func (f findFormat) String() string {
+	switch f {
+	case findFormatPath:
+		return "path"
+	case findFormatShort:
+		return "short"
+	default:
+		return "long"
+	}
+}
+
+type findMatch struct {
+	Path  string `json:"path"`
+	Name  string `json:"name"`
+	Kind  string `json:"kind"`
+	Score int    `json:"score"`
+}
+
+// findMode is the query interpretation. Auto treats a filename-like query
+// (contains a dot, no slash) as an exact basename, a query with glob
+// metacharacters as a glob, and everything else as a fuzzy subsequence.
+type findMode uint8
+
+const (
+	findAuto findMode = iota
+	findExact
+	findGlob
+	findFuzzy
+	findSubstring
+)
+
+func parseFindMode(s string) (findMode, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", "auto":
+		return findAuto, nil
+	case "exact", "name":
+		return findExact, nil
+	case "glob":
+		return findGlob, nil
+	case "fuzzy":
+		return findFuzzy, nil
+	case "substring", "contains":
+		return findSubstring, nil
+	default:
+		return findAuto, fmt.Errorf("find mode %q (want auto, exact, glob, substring or fuzzy)", s)
+	}
+}
+
+func (m findMode) String() string {
+	switch m {
+	case findExact:
+		return "exact"
+	case findGlob:
+		return "glob"
+	case findFuzzy:
+		return "fuzzy"
+	case findSubstring:
+		return "substring"
+	default:
+		return "auto"
+	}
+}
+
+// match returns a score and whether the entry matches. Exact basenames score
+// highest; globs next; fuzzy path matches score below name matches.
+func (m findMode) match(query, name, rel string) (int, bool) {
+	switch m {
+	case findGlob:
+		return globScore(query, name, rel)
+	case findExact:
+		return exactScore(query, name, rel)
+	case findFuzzy:
+		return fuzzyScore(query, name, rel)
+	case findSubstring:
+		return substringScore(query, name)
+	default:
+		if strings.ContainsAny(query, "*?[") {
+			return globScore(query, name, rel)
+		}
+		return exactScore(query, name, rel)
+	}
+}
+
+// exactScore is the predictable default: a bare query matches the base name
+// exactly (case-insensitively); a query containing a slash matches the
+// root-relative path exactly. Wildcards are handled by globScore.
+func exactScore(query, name, rel string) (int, bool) {
+	if strings.ContainsAny(query, `/\`) {
+		q := strings.TrimPrefix(strings.TrimPrefix(query, "./"), "/")
+		r := strings.TrimPrefix(rel, "./")
+		if strings.EqualFold(q, r) {
+			return 2000, true
+		}
+		return 0, false
+	}
+	if strings.EqualFold(query, name) {
+		return 2000, true
+	}
+	return 0, false
+}
+
+// substringScore matches a case-insensitive contiguous substring of the base
+// name. This is the predictable default for a short word like "bash"; fuzzy
+// subsequence matching is opt-in because it also crosses path components.
+func substringScore(query, name string) (int, bool) {
+	q := strings.ToLower(query)
+	n := strings.ToLower(name)
+	idx := strings.Index(n, q)
+	if idx < 0 {
+		return 0, false
+	}
+	score := 1000 - idx
+	if idx == 0 {
+		score += 500
+	}
+	if len(n) == len(q) {
+		score += 1000
+	}
+	return score, true
+}
+
+func globScore(query, name, rel string) (int, bool) {
+	switch {
+	case globMatch(query, name):
+		return 1000, true
+	case globMatch(query, rel):
+		return 900, true
+	default:
+		return 0, false
+	}
+}
+
+func fuzzyScore(query, name, rel string) (int, bool) {
+	if score, ok := fuzzy.Score(query, name); ok {
+		return score, true
+	}
+	if score, ok := fuzzy.Score(query, rel); ok {
+		return score - 5, true
+	}
+	return 0, false
+}
+
+// runFind searches each target recursively. Matching is name-based, so the walk
+// requests no metadata and uses the cheap ReadDir path. Matches stream to
+// stdout as they are found; an exact basename match or --find-limit stops the
+// walk immediately, which keeps a system-wide query from scanning millions of
+// unrelated entries before showing anything.
+func runFind(cmd *cobra.Command, o *runOptions) error {
+	out := bufio.NewWriterSize(cmd.OutOrStdout(), 64<<10)
+	errw := cmd.ErrOrStderr()
+	ctx := cmd.Context()
+
+	var progress func(int)
+	showing := false
+	matches := 0
+	current := "."
+	rootLabel := ""
+	start := time.Now()
+	if f := asFile(errw); f != nil && term.IsTTY(f) {
+		var last time.Time
+		progress = func(n int) {
+			if showing || time.Since(last) < 150*time.Millisecond {
+				return
+			}
+			last = time.Now()
+			loc := current
+			if rootLabel != "" && rootLabel != "." {
+				loc = filepath.Join(rootLabel, current)
+			}
+			loc = text.TruncateLeft(loc, 56)
+			extra := ""
+			if time.Since(start) > 5*time.Second {
+				extra = " · Ctrl-C to stop"
+			}
+			fmt.Fprintf(errw, "\r\x1b[Ksearching… %d entries · %d matches · %s%s", n, matches, loc, extra)
+		}
+	}
+	clearProgress := func() {
+		if progress != nil {
+			fmt.Fprint(errw, "\r\x1b[K")
+		}
+	}
+
+	seen := map[string]struct{}{}
+	var hits []findHit
+	count := 0
+	done := false
+	limitHit := false
+	var writeErr error
+
+	for _, target := range o.targets {
+		if done {
+			break
+		}
+		rootLabel = target
+		root, err := filepath.Abs(target)
+		if err != nil {
+			root = target
+		}
+		ignore := append([]string(nil), o.ignore...)
+		if o.findFast {
+			ignore = append(ignore, fastIgnore...)
+		}
+		rootIsCloud := isCloudDir(root)
+		onDir := func(rel string) bool {
+			if rel != "." && !o.findCloud && !rootIsCloud {
+				if isCloudDir(filepath.Join(root, filepath.FromSlash(rel))) {
+					return false
+				}
+			}
+			current = rel
+			return true
+		}
+		onEntry := func(e *entry.Entry) bool {
+			if !o.only.Allows(e.Kind) {
+				return true
+			}
+			score, ok := o.findMode.match(o.find, e.Name, e.Rel)
+			if !ok {
+				return true
+			}
+			p := filepath.Join(root, filepath.FromSlash(e.Rel))
+			if _, dup := seen[p]; dup {
+				return true
+			}
+			seen[p] = struct{}{}
+			hits = append(hits, findHit{path: p, name: e.Name, kind: e.Kind, score: score})
+			count++
+			matches++
+
+			if o.findLimit > 0 && count >= o.findLimit {
+				done = true
+				limitHit = true
+			}
+			if !o.findJSON {
+				if !showing {
+					showing = true
+					clearProgress()
+				}
+				if err := o.renderFindHit(ctx, hits[len(hits)-1], out); err != nil {
+					writeErr = err
+					return false
+				}
+				// Flush so a long walk feels like it is producing results, not
+				// buffering them until the very end.
+				if err := out.Flush(); err != nil {
+					writeErr = err
+					return false
+				}
+			}
+			return !done
+		}
+
+		snap, err := fsx.Scan(ctx, fsx.Options{
+			Root:       target,
+			All:        true, // find includes dotfiles; --ignore still applies
+			Recursive:  true,
+			Depth:      o.depth,
+			Needs:      0, // names and d_type only
+			Workers:    o.workers,
+			MaxEntries: o.maxEntries,
+			Sort:       entry.Sort{Key: entry.SortNone},
+			Ignore:     ignore,
+			GitIgnore:  o.gitIgnore,
+			Progress:   progress,
+			OnEntry:    onEntry,
+			OnDir:      onDir,
+		})
+		clearProgress()
+		if writeErr != nil {
+			return writeErr
+		}
+		if err != nil {
+			return err
+		}
+		reportWarnings(errw, snap, o.maxEntries, o.quiet)
+	}
+
+	if o.findJSON {
+		doc := findDoc{
+			SchemaVersion: render.JSONSchemaVersion,
+			Mode:          o.findMode.String(),
+			Query:         o.find,
+			Roots:         o.targets,
+			Truncated:     limitHit,
+			Matches:       make([]findMatch, 0, len(hits)),
+		}
+		for _, h := range hits {
+			doc.Matches = append(doc.Matches, findMatch{
+				Path:  h.path,
+				Name:  h.name,
+				Kind:  h.kind.String(),
+				Score: h.score,
+			})
+		}
+		enc := json.NewEncoder(out)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(doc); err != nil {
+			return err
+		}
+	} else if limitHit {
+		printFindLimit(errw, o.findLimit)
+	}
+	return out.Flush()
+}
+
+func printFindLimit(errw io.Writer, limit int) {
+	noun := "matches"
+	if limit == 1 {
+		noun = "match"
+	}
+	fmt.Fprintf(errw, "lsdx: find: stopped after %d %s (raise --find-limit)\n", limit, noun)
+}
+
+func globMatch(pattern, s string) bool {
+	if ok, _ := path.Match(pattern, s); ok {
+		return true
+	}
+	ok, _ := path.Match(strings.ToLower(pattern), strings.ToLower(s))
+	return ok
+}
+
+// fastIgnore skips directories that dominate code-tree walks and are rarely
+// what a name search wants. It is opt-in with --fast.
+var fastIgnore = []string{
+	".git", ".hg", ".svn", "node_modules", "target", "dist", "build",
+	".venv", "venv", "__pycache__", ".cache", ".next", ".gradle",
+}
+
+// isCloudDir reports whether abs is a known cloud-sync directory. Directory
+// reads under iCloud Drive and file-provider mounts can block indefinitely
+// while the provider materializes metadata, and a blocked read cannot be
+// interrupted by Ctrl-C. Find skips these unless --include-cloud is passed or
+// the user explicitly searched inside one.
+func isCloudDir(abs string) bool {
+	p := filepath.ToSlash(abs)
+	for _, suffix := range []string{"/Library/Mobile Documents", "/Library/CloudStorage"} {
+		if strings.HasSuffix(p, suffix) || strings.Contains(p, suffix+"/") {
+			return true
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		h := filepath.ToSlash(home)
+		for _, name := range []string{"Dropbox", "Google Drive", "OneDrive"} {
+			root := h + "/" + name
+			if p == root || strings.HasPrefix(p, root+"/") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+var findNeeds = entry.NeedSize | entry.NeedMode | entry.NeedMtime | entry.NeedOwner | entry.NeedLink
+
+// renderFindHit prints one match using the normal listing renderer. The long
+// form keeps the full absolute path and passes width 0, so the path is never
+// truncated even when it is wider than the terminal.
+func (o *runOptions) renderFindHit(ctx context.Context, h findHit, out io.Writer) error {
+	if o.findFormat == findFormatPath {
+		_, err := fmt.Fprintln(out, h.path)
+		return err
+	}
+	layout := "long"
+	if o.findFormat == findFormatShort {
+		layout = "oneline"
+	}
+	snap, err := fsx.Scan(ctx, fsx.Options{
+		Root:       h.path,
+		Needs:      findNeeds,
+		MaxEntries: 1,
+		Sort:       entry.Sort{Key: entry.SortNone},
+	})
+	if err != nil || snap == nil || len(snap.Entries) == 0 {
+		// The file vanished between the walk and the stat; still don't lose it.
+		_, ferr := fmt.Fprintln(out, h.path)
+		return ferr
+	}
+	snap.Entries[0].Name = h.path
+	snap.Entries[0].Last = true
+	r, ok := render.Get(layout)
+	if !ok {
+		return fmt.Errorf("internal: unknown layout %q", layout)
+	}
+	return r.Render(out, snap, render.Options{
+		Width:        0, // full path: never truncate or drop columns
+		Style:        o.style,
+		HideOwner:    !o.owner,
+		NumericOwner: o.numericOwner,
+		Now:          time.Now(),
+		Home:         "",
+		Root:         snap.Root,
+		Hyperlink:    o.hyperlink,
+		Classify:     o.classify,
+		TimeStyle:    o.timeStyle,
+		MetaText:     o.metaText,
+		FixedLong:    o.findFormat == findFormatLong,
+	})
+}

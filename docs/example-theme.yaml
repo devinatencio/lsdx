@@ -1,0 +1,44 @@
+# Example LSDX theme. Copy to
+#   $XDG_CONFIG_HOME/lsdx/themes/forest.yaml
+# then run `lsdx --theme forest` or set `theme: forest` in the config.
+#
+# `file` through `heat5` are required; semantic roles and dir_type are
+# optional. Colors are "#rrggbb" plus optional words: bold, dim, italic,
+# underline.
+name: Forest
+description: Deep greens and warm bark
+roles:
+  file: "#d8e2dc"
+  dir: "#95d5b2 bold"
+  dir_type: "#8ecae6 bold"
+  exec: "#74c69d bold"
+  symlink: "#8ecae6"
+  broken: "#e07a5f"
+  fifo: "#f2cc8f"
+  socket: "#cdb4db"
+  device: "#f2cc8f"
+  code: "#8ecae6"
+  config: "#f2cc8f"
+  archive: "#e07a5f"
+  media: "#cdb4db"
+  document: "#ffb703"
+  binary: "#7d8a80 dim"
+  perm: "#7d8a80"
+  owner: "#a3b18a"
+  size: "#b7c4b1"
+  size_warm: "#f2cc8f"
+  size_hot: "#e07a5f"
+  date: "#7d8a80"
+  icon: "#95d5b2"
+  muted: "#7d8a80 dim"
+  header: "#d8f3dc bold"
+  warn: "#f2cc8f"
+  git_clean: "#95d5b2"
+  git_modified: "#f2cc8f"
+  git_untracked: "#8ecae6"
+  git_deleted: "#e07a5f"
+  heat1: "#1b2a22"
+  heat2: "#2d4234"
+  heat3: "#405a47"
+  heat4: "#52725a"
+  heat5: "#6f8a72"
