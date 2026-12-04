@@ -26,7 +26,7 @@ const (
 
 // loadPDFPreview copies the PDF through the explorer's os.Root, verifies its
 // header and asks an external renderer for a first-page PNG.
-func loadPDFPreview(rootPath, path string) (image.Image, error) {
+func loadPDFPreview(ctx context.Context, rootPath, path string) (image.Image, error) {
 	dir, err := os.MkdirTemp("", "lsdx-pdf-*")
 	if err != nil {
 		return nil, err
@@ -40,7 +40,7 @@ func loadPDFPreview(rootPath, path string) (image.Image, error) {
 	if err := checkPDFHeader(input); err != nil {
 		return nil, err
 	}
-	out, err := renderPDF(context.Background(), input, dir)
+	out, err := renderPDF(ctx, input, dir)
 	if err != nil {
 		return nil, err
 	}

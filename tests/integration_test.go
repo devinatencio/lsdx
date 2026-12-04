@@ -294,7 +294,8 @@ func TestExitCodes(t *testing.T) {
 		{"interactive conflict", []string{"--interactive", "--tree"}, 2},
 		{"tree short conflict", []string{"-T", "-1"}, 2},
 		{"images alone", []string{"--images", "kitty"}, 2},
-		{"images invalid", []string{"--interactive", "--images", "sixel"}, 2},
+		{"images invalid", []string{"--interactive", "--images", "bogus"}, 2},
+		{"across long", []string{"-alx", "--color=never"}, 0},
 		{"conflicting views", []string{"--heatmap", "--git"}, 2},
 		{"conflicting layouts", []string{"--tree", "-1"}, 2},
 		{"visual+long", []string{"--visual", "--long"}, 2},
@@ -1801,6 +1802,30 @@ func TestRecursiveCloudSkip(t *testing.T) {
 	r = run(t, dir, nil, "-T", "--depth", "5", cloud, "--color=never", "--icons=never")
 	if !strings.Contains(r.stdout, "big.bin") {
 		t.Fatalf("explicit cloud root was pruned:\n%s", r.stdout)
+	}
+}
+
+func TestFindExclude(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "cache"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, "archive.tar.gz"), "root")
+	write(t, filepath.Join(dir, "cache", "archive.tar.gz"), "cached")
+	write(t, filepath.Join(dir, "cache", "stale.tar.gz"), "stale")
+
+	r := run(t, dir, nil, "find", "tar.gz", ".", "--exclude", "cache", "--format", "path")
+	if r.code != 0 {
+		t.Fatalf("find --exclude: code=%d err=%s", r.code, r.stderr)
+	}
+	got := strings.TrimSpace(r.stdout)
+	if strings.Contains(got, "cache") || !strings.Contains(got, filepath.Join(dir, "archive.tar.gz")) {
+		t.Fatalf("--exclude output:\n%s", r.stdout)
+	}
+
+	r = run(t, dir, nil, "find", "tar.gz", ".", "--format", "path")
+	if !strings.Contains(r.stdout, "cache") {
+		t.Fatalf("without --exclude the cache should appear:\n%s", r.stdout)
 	}
 }
 

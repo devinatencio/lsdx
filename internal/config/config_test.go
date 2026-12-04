@@ -20,6 +20,29 @@ func TestDefaultsAreValid(t *testing.T) {
 	if c.Listing.Pager != PagerNever {
 		t.Fatalf("default pager=%q want %q", c.Listing.Pager, PagerNever)
 	}
+	if c.Preview.PDF != PDFManual {
+		t.Fatalf("default pdf preview=%q want %q", c.Preview.PDF, PDFManual)
+	}
+}
+
+func TestParsePDFPreview(t *testing.T) {
+	for in, want := range map[string]string{
+		"":          PDFManual,
+		"manual":    PDFManual,
+		"press":     PDFManual,
+		"on-demand": PDFManual,
+		"AUTO":      PDFAuto,
+		"off":       PDFOff,
+		"none":      PDFOff,
+	} {
+		got, err := ParsePDFPreview(in)
+		if err != nil || got != want {
+			t.Errorf("ParsePDFPreview(%q)=%q,%v want %q", in, got, err, want)
+		}
+	}
+	if _, err := ParsePDFPreview("sometimes"); err == nil {
+		t.Fatal("expected an error for an unknown PDF preview mode")
+	}
 }
 
 func TestParsePager(t *testing.T) {
@@ -54,6 +77,9 @@ func TestShippedTemplateParses(t *testing.T) {
 	}
 	if !strings.Contains(string(DefaultYAML()), "pager:") {
 		t.Fatal("default template should document listing.pager")
+	}
+	if !strings.Contains(string(DefaultYAML()), "pdf:") {
+		t.Fatal("default template should document preview.pdf")
 	}
 	def := Defaults()
 	if c.Theme != def.Theme || c.Listing.Depth != def.Listing.Depth || c.Performance.MaxEntries != def.Performance.MaxEntries {
@@ -156,6 +182,7 @@ func TestValidateErrors(t *testing.T) {
 		{"time_style", func(c *Config) { c.Listing.TimeStyle = "nope" }},
 		{"meta_color", func(c *Config) { c.Listing.MetaColor = "rainbow" }},
 		{"pager", func(c *Config) { c.Listing.Pager = "sometimes" }},
+		{"preview.pdf", func(c *Config) { c.Preview.PDF = "sometimes" }},
 	} {
 		c := Defaults()
 		tc.mut(&c)
@@ -189,6 +216,7 @@ func TestApplyEnv(t *testing.T) {
 		"LSDX_TIME_STYLE":        "iso",
 		"LSDX_META_COLOR":        "text",
 		"LSDX_PAGER":             "auto",
+		"LSDX_PDF_PREVIEW":       "auto",
 		"LSDX_INODE":             "true",
 		"LSDX_LINKS":             "true",
 		"LSDX_BLOCKS":            "true",
@@ -200,7 +228,7 @@ func TestApplyEnv(t *testing.T) {
 	}
 	if c.Theme != "cyberpunk" || !c.Quiet || !c.Listing.All || c.Listing.Sort != "time" || c.Listing.Depth != 6 || c.Performance.Workers != 2 || c.Performance.MaxEntries != 1000 || c.Git.Enabled || c.Heatmap.Top != 4 || !c.Heatmap.Allocated || !c.Listing.NumericOwner ||
 		!c.Listing.SizeColor || !c.Listing.Bars || c.Listing.LinkTargets || !c.Listing.GitIgnore || c.Listing.Only != "dirs" ||
-		c.Listing.Classify != "always" || c.Listing.Hyperlink != "always" || c.Listing.TimeStyle != "iso" || c.Listing.MetaColor != MetaColorText || c.Listing.Pager != PagerAuto ||
+		c.Listing.Classify != "always" || c.Listing.Hyperlink != "always" || c.Listing.TimeStyle != "iso" || c.Listing.MetaColor != MetaColorText || c.Listing.Pager != PagerAuto || c.Preview.PDF != PDFAuto ||
 		!c.Listing.Inode || !c.Listing.Links || !c.Listing.Blocks || !c.Listing.Total {
 		t.Fatalf("env not applied: %+v", c)
 	}

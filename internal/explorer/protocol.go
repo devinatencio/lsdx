@@ -17,6 +17,7 @@ type ImagesMode uint8
 const (
 	ImagesBlocks ImagesMode = iota
 	ImagesKitty
+	ImagesSixel
 	ImagesAuto
 )
 
@@ -27,16 +28,20 @@ func ParseImages(s string) (ImagesMode, error) {
 		return ImagesBlocks, nil
 	case "kitty":
 		return ImagesKitty, nil
+	case "sixel":
+		return ImagesSixel, nil
 	case "auto":
 		return ImagesAuto, nil
 	}
-	return ImagesBlocks, fmt.Errorf("invalid images mode %q (want blocks, kitty, auto)", s)
+	return ImagesBlocks, fmt.Errorf("invalid images mode %q (want blocks, kitty, sixel, auto)", s)
 }
 
 func (m ImagesMode) String() string {
 	switch m {
 	case ImagesKitty:
 		return "kitty"
+	case ImagesSixel:
+		return "sixel"
 	case ImagesAuto:
 		return "auto"
 	default:
@@ -44,11 +49,13 @@ func (m ImagesMode) String() string {
 	}
 }
 
-// DetectImages chooses the kitty protocol only for terminals known to support
-// it. Anything uncertain stays on half-blocks; an explicit --images=kitty
-// remains available as an override.
+// DetectImages chooses the best graphics protocol for known terminals.
+// Kitty comes first because it draws underneath text and survives redraws;
+// Sixel is the fallback for Tabby, foot, Windows Terminal and friends.
+// Anything uncertain stays on half-blocks.
 func DetectImages(getenv func(string) string) ImagesMode {
 	term := strings.ToLower(getenv("TERM"))
+	prog := getenv("TERM_PROGRAM")
 	if getenv("KITTY_WINDOW_ID") != "" || strings.Contains(term, "kitty") {
 		return ImagesKitty
 	}
@@ -63,7 +70,6 @@ func DetectImages(getenv func(string) string) ImagesMode {
 			return ImagesKitty
 		}
 	}
-	prog := getenv("TERM_PROGRAM")
 	switch prog {
 	case "WezTerm", "ghostty", "WarpTerminal", "Rio":
 		return ImagesKitty
@@ -75,6 +81,16 @@ func DetectImages(getenv func(string) string) ImagesMode {
 	}
 	if getenv("LC_TERMINAL") == "iTerm2" {
 		return ImagesKitty
+	}
+
+	// Sixel terminals. Tabby only advertises Sixel, not Kitty or iTerm2.
+	if strings.Contains(strings.ToLower(prog), "tabby") ||
+		getenv("WT_SESSION") != "" ||
+		strings.Contains(term, "foot") ||
+		strings.Contains(term, "mlterm") ||
+		strings.Contains(term, "contour") ||
+		prog == "BlackBox" {
+		return ImagesSixel
 	}
 	return ImagesBlocks
 }
@@ -142,12 +158,13 @@ func clampInt(v, lo, hi int) int {
 	return v
 }
 
-// imagePlacement is the currently displayed kitty image, if any.
+// imagePlacement is the currently displayed raster, if any.
 type imagePlacement struct {
 	active bool
 	id     uint32
 	path   string
 	rect   imageRect
+	proto  ImagesMode
 }
 
 // imageRect is the terminal-cell rectangle where the preview image lives.

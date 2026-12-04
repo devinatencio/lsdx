@@ -53,7 +53,7 @@ func renderGrid(w io.Writer, snap *entry.Snapshot, o Options) error {
 		widths = append(widths, c.w)
 	}
 
-	ncols, rows, colW := gridLayout(widths, o.Width)
+	ncols, rows, colW := gridLayout(widths, o.Width, o.Across)
 	em := newEmitter(w, st)
 	if err := emitRepoHeader(em, o); err != nil {
 		return err
@@ -61,14 +61,20 @@ func renderGrid(w io.Writer, snap *entry.Snapshot, o Options) error {
 	ln := &line{}
 	for r := 0; r < rows; r++ {
 		ln.reset()
+		idxAt := func(c int) int {
+			if o.Across {
+				return r*ncols + c
+			}
+			return c*rows + r
+		}
 		last := -1
 		for c := 0; c < ncols; c++ {
-			if c*rows+r < len(cells) {
+			if idxAt(c) < len(cells) {
 				last = c
 			}
 		}
 		for c := 0; c <= last; c++ {
-			idx := c*rows + r
+			idx := idxAt(c)
 			if idx >= len(cells) {
 				break
 			}
@@ -93,7 +99,7 @@ func renderGrid(w io.Writer, snap *entry.Snapshot, o Options) error {
 // gridLayout chooses the smallest row count that fits width, using the real
 // per-column widths. Starting from the widest name (as earlier versions did)
 // underestimates how many columns fit when names vary in length.
-func gridLayout(widths []int, width int) (ncols, rows int, colW []int) {
+func gridLayout(widths []int, width int, across bool) (ncols, rows int, colW []int) {
 	n := len(widths)
 	if n == 0 {
 		return 0, 0, nil
@@ -112,6 +118,9 @@ func gridLayout(widths []int, width int) (ncols, rows int, colW []int) {
 		clear(scratch)
 		for i, w := range widths {
 			c := i / rows
+			if across {
+				c = i % cols
+			}
 			if c >= cols {
 				c = cols - 1
 			}

@@ -435,8 +435,9 @@ func (m *Model) previewLines(h, w int) []string {
 		return out
 	}
 	if p.img != nil {
-		if m.imageProto == ImagesKitty {
-			// The kitty backend places the raster underneath these blank cells.
+		if m.imageProto == ImagesKitty || m.imageProto == ImagesSixel {
+			// Both graphics backends paint into these cells: kitty underneath
+			// the text, sixel into the grid itself.
 			return out
 		}
 		if bodyH < 2 {

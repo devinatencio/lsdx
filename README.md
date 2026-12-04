@@ -70,15 +70,20 @@ Images and PDFs are previews too:
 - PNG, JPEG and GIF decode natively; HEIC, WebP, TIFF, SVG and RAW fall back
   to `sips` on macOS or ImageMagick on Linux.
 - `--images=auto` (default) picks the kitty graphics protocol for kitty,
-  WezTerm, Ghostty, Warp, Konsole ≥22.04 and iTerm2 ≥3.5, otherwise blocks.
+  WezTerm, Ghostty, Warp, Konsole ≥22.04 and iTerm2 ≥3.5. Tabby, foot,
+  Windows Terminal, mlterm and Contour use Sixel; anything else uses blocks.
 - `--images=kitty` transmits the actual raster and places it under the preview
   cells; full resolution and alpha.
+- `--images=sixel` uses the Sixel graphics protocol. Tabby, foot, Windows
+  Terminal and Contour support it. `LSDX_CELL_PIXELS=WxH` overrides the cell
+  size if the image is rendered too small or too large.
 - `--images=blocks` draws truecolor half-blocks; works in every truecolor
   terminal and over SSH. Inside tmux, kitty needs `allow-passthrough`;
   otherwise use blocks.
-- PDFs show a note until you press `p`. The first page is then rendered by
-  `sips`/`qlmanage` on macOS or `pdftoppm` on Linux. Nothing parses the PDF
-  inside `lsdx`, and the renderer runs with a timeout.
+- PDFs default to manual: press `p` to render page one with `sips`/`qlmanage`
+  on macOS or `pdftoppm` on Linux. Set `preview.pdf: auto` to render small
+  files after a short delay, or `off` to disable. Nothing parses the PDF inside
+  `lsdx`, and the renderer runs with a timeout.
 
 ## Status
 
@@ -145,14 +150,14 @@ packaging:
 
 ```sh
 make package-rpm     # RPM: dist/*.rpm (needs rpmbuild, Linux)
-make package-deb     # DEB: ../lsdx_1.1.0_*.deb (needs dpkg-buildpackage)
+make package-deb     # DEB: ../lsdx_1.1.1_*.deb (needs dpkg-buildpackage)
 ```
 
 Or build both `.deb` and `.rpm` on any host (including macOS) with
 [nfpm](https://nfpm.goreleaser.com), no `rpmbuild`/`dpkg`/root required:
 
 ```sh
-make package-nfpm                 # dist/lsdx_1.1.0-1_amd64.deb + .x86_64.rpm
+make package-nfpm                 # dist/lsdx_1.1.1-1_amd64.deb + .x86_64.rpm
 make package-nfpm PKG_ARCH=arm64  # arm64
 make package-nfpm-all             # both architectures
 ```
@@ -187,6 +192,7 @@ and offline builds.
 ```sh
 lsdx                          # colorized grid
 lsdx -la                      # all entries, long format
+lsdx -x                       # grid fills rows left-to-right (ls -x)
 lsdx -ln                      # numeric UID/GID, no user lookups
 lsdx -l --size-color          # big files stand out in the size column
 lsdx -l --bars                # six-cell size bars (implies --long)
@@ -216,6 +222,8 @@ lsdx --heatmap --top 20       # where the disk space went
 lsdx / --find Cryptex.dmg     # long listing for the found file
 lsdx find Cryptex.dmg /       # the same search as a subcommand
 lsdx find bash --fast         # skip target/, .git, node_modules, caches
+lsdx find bash --exclude cache
+                              # prune cache/ during the search
 lsdx find bash --include-cloud
                               # also search iCloud/CloudMounter/Dropbox
 lsdx / --find Cryptex.dmg --find-format path

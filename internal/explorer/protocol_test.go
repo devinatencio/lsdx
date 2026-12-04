@@ -23,7 +23,9 @@ func TestParseImages(t *testing.T) {
 		{"kitty", ImagesKitty, false},
 		{"KITTY", ImagesKitty, false},
 		{"auto", ImagesAuto, false},
-		{"sixel", ImagesBlocks, true},
+		{"sixel", ImagesSixel, false},
+		{"SIXEL", ImagesSixel, false},
+		{"bogus", ImagesBlocks, true},
 	} {
 		got, err := ParseImages(tc.in)
 		if (err != nil) != tc.err {
@@ -55,7 +57,14 @@ func TestDetectImages(t *testing.T) {
 		{"iterm-new", map[string]string{"TERM_PROGRAM": "iTerm.app", "TERM_PROGRAM_VERSION": "3.6.1"}, ImagesKitty},
 		{"iterm-old", map[string]string{"TERM_PROGRAM": "iTerm.app", "TERM_PROGRAM_VERSION": "3.4.19"}, ImagesBlocks},
 		{"lc-iterm", map[string]string{"LC_TERMINAL": "iTerm2"}, ImagesKitty},
+		{"tabby", map[string]string{"TERM_PROGRAM": "Tabby"}, ImagesSixel},
+		{"foot", map[string]string{"TERM": "foot"}, ImagesSixel},
+		{"windows-terminal", map[string]string{"WT_SESSION": "1"}, ImagesSixel},
+		{"mlterm", map[string]string{"TERM": "mlterm"}, ImagesSixel},
+		{"contour", map[string]string{"TERM": "contour"}, ImagesSixel},
+		{"blackbox", map[string]string{"TERM_PROGRAM": "BlackBox"}, ImagesSixel},
 		{"apple-terminal", map[string]string{"TERM_PROGRAM": "Apple_Terminal"}, ImagesBlocks},
+		{"hyper", map[string]string{"TERM_PROGRAM": "Hyper"}, ImagesBlocks},
 		{"unknown", map[string]string{"TERM": "xterm-256color"}, ImagesBlocks},
 	} {
 		if got := DetectImages(env(tc.env)); got != tc.want {

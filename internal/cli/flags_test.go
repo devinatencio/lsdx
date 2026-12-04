@@ -206,6 +206,15 @@ func TestResolveInteractive(t *testing.T) {
 	}
 
 	f.images = "sixel"
+	o, err = resolve(f, changedSet("interactive", "images"), config.Defaults(), ttyEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.images != explorer.ImagesSixel {
+		t.Fatalf("images=%v", o.images)
+	}
+
+	f.images = "bogus"
 	if _, err := resolve(f, changedSet("interactive", "images"), config.Defaults(), ttyEnv(), nil); err == nil {
 		t.Fatal("invalid image mode should fail")
 	}
@@ -214,6 +223,40 @@ func TestResolveInteractive(t *testing.T) {
 	f.images = "kitty"
 	if _, err := resolve(f, changedSet("images"), config.Defaults(), ttyEnv(), nil); err == nil {
 		t.Fatal("--images without --interactive should fail")
+	}
+
+	f = baseFlags()
+	f.interactive = true
+	f.pdfPreview = "auto"
+	o, err = resolve(f, changedSet("interactive", "pdf-preview"), config.Defaults(), ttyEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.pdfPreview != explorer.PDFAuto {
+		t.Fatalf("pdfPreview=%v", o.pdfPreview)
+	}
+
+	cfg := config.Defaults()
+	cfg.Preview.PDF = config.PDFAuto
+	f = baseFlags()
+	f.interactive = true
+	o, err = resolve(f, changedSet("interactive"), cfg, ttyEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.pdfPreview != explorer.PDFAuto {
+		t.Fatalf("config pdfPreview=%v", o.pdfPreview)
+	}
+
+	f.pdfPreview = "bogus"
+	if _, err := resolve(f, changedSet("interactive", "pdf-preview"), config.Defaults(), ttyEnv(), nil); err == nil {
+		t.Fatal("invalid PDF preview mode should fail")
+	}
+
+	f = baseFlags()
+	f.pdfPreview = "auto"
+	if _, err := resolve(f, changedSet("pdf-preview"), config.Defaults(), ttyEnv(), nil); err == nil {
+		t.Fatal("--pdf-preview without --interactive should fail")
 	}
 
 	for _, tc := range []struct {
@@ -768,6 +811,26 @@ func TestResolveFiltering(t *testing.T) {
 	}
 	if len(o.ignore) != 2 || !o.gitIgnore {
 		t.Fatalf("ignore=%v git-ignore=%v", o.ignore, o.gitIgnore)
+	}
+
+	f = baseFlags()
+	f.ignore = []string{"cache"}
+	o, err = resolve(f, changedSet("exclude"), config.Defaults(), ttyEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(o.ignore) != 1 || o.ignore[0] != "cache" {
+		t.Fatalf("--exclude alias=%v", o.ignore)
+	}
+
+	f = baseFlags()
+	f.across = true
+	o, err = resolve(f, changedSet("across"), config.Defaults(), ttyEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !o.across {
+		t.Fatal("--across not applied")
 	}
 
 	cfg := config.Defaults()

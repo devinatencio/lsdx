@@ -33,6 +33,7 @@ type Config struct {
 	Icons       string      `yaml:"icons"`
 	Color       string      `yaml:"color"`
 	Listing     Listing     `yaml:"listing"`
+	Preview     Preview     `yaml:"preview"`
 	Performance Performance `yaml:"performance"`
 	Git         Git         `yaml:"git"`
 	Heatmap     Heatmap     `yaml:"heatmap"`
@@ -72,6 +73,11 @@ type Performance struct {
 	MaxEntries int `yaml:"max_entries"`
 }
 
+// Preview controls explorer thumbnail policies.
+type Preview struct {
+	PDF string `yaml:"pdf"`
+}
+
 type Git struct {
 	Enabled bool `yaml:"enabled"`
 }
@@ -101,6 +107,29 @@ func ParseMetaColor(s string) (string, error) {
 		return MetaColorText, nil
 	}
 	return "", fmt.Errorf("meta color %q (want theme or text)", s)
+}
+
+// PDF preview modes for preview.pdf, --pdf-preview and LSDX_PDF_PREVIEW.
+const (
+	// PDFManual waits for the user to press p in the explorer.
+	PDFManual = "manual"
+	// PDFAuto renders page one after a short delay for small files.
+	PDFAuto = "auto"
+	// PDFOff never renders PDF previews.
+	PDFOff = "off"
+)
+
+// ParsePDFPreview normalizes the PDF preview setting. Empty means manual.
+func ParsePDFPreview(s string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", PDFManual, "press", "on-demand":
+		return PDFManual, nil
+	case PDFAuto:
+		return PDFAuto, nil
+	case PDFOff, "disabled", "none":
+		return PDFOff, nil
+	}
+	return "", fmt.Errorf("PDF preview mode %q (want manual, auto or off)", s)
 }
 
 // Pager modes for listing.pager, --pager and LSDX_PAGER.
@@ -150,6 +179,7 @@ func Defaults() Config {
 			Workers:    0, // auto
 			MaxEntries: 500_000,
 		},
+		Preview: Preview{PDF: PDFManual},
 		Git:     Git{Enabled: true},
 		Heatmap: Heatmap{Top: 10},
 	}
@@ -299,6 +329,14 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("listing.pager: %w", err)
 	}
 	c.Listing.Pager = pager
+	if c.Preview.PDF == "" {
+		c.Preview.PDF = PDFManual
+	}
+	pdfPreview, err := ParsePDFPreview(c.Preview.PDF)
+	if err != nil {
+		return fmt.Errorf("preview.pdf: %w", err)
+	}
+	c.Preview.PDF = pdfPreview
 	if c.Performance.Workers < 0 {
 		return fmt.Errorf("performance.workers must be >= 0")
 	}
@@ -353,6 +391,7 @@ func (c *Config) ApplyEnv(getenv func(string) string) error {
 	str("LSDX_TIME_STYLE", &c.Listing.TimeStyle)
 	str("LSDX_META_COLOR", &c.Listing.MetaColor)
 	str("LSDX_PAGER", &c.Listing.Pager)
+	str("LSDX_PDF_PREVIEW", &c.Preview.PDF)
 	if v := getenv("LSDX_IGNORE"); v != "" {
 		c.Listing.Ignore = nil
 		for _, p := range strings.Split(v, ",") {

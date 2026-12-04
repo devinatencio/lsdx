@@ -1,4 +1,4 @@
-.TH LSDX 1 "December 2026" "lsdx 1.1.0" "User Commands"
+.TH LSDX 1 "December 2026" "lsdx 1.1.1" "User Commands"
 .SH NAME
 lsdx \- fast, colorful directory lister
 .SH SYNOPSIS
@@ -55,12 +55,19 @@ Versioned machine-readable output. Multiple paths produce a \fBsections\fR docum
 Full-screen explorer with image previews, on-demand PDF first-page previews,
 fuzzy filtering and find.
 .TP
+.B \-\-pdf-preview manual|auto|off
+PDF first-page previews in the explorer: manual (press p), auto (files up to
+10 MiB after a short delay), or off.
+.TP
 .B \-\-choose
 Interactive picker; accepted paths are printed to stdout and the UI uses stderr.
 .SH FILTERING
 .TP
 .B \-\-ignore GLOB
 Repeatable base-name or root-relative glob.
+.TP
+.B \-\-exclude GLOB
+Alias for \-\-ignore.
 .TP
 .B \-\-git-ignore
 Honor .gitignore files from the listing root downward.
@@ -134,6 +141,10 @@ sort by access or change time instead.
 Reverse the order or group directories first. \-S and \-t sort in descending
 order, so \-r flips them to smallest/oldest first. \-S, \-t and \-\-sort are
 mutually exclusive.
+.TP
+.B \-x, \-\-across
+Fill grid rows left-to-right instead of down columns (like \fBls \-x\fR).
+Ignored by non-grid layouts.
 .SH SUBCOMMANDS
 .TP
 .B themes [\-\-json] [\-\-verbose]

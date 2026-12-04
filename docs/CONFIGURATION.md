@@ -54,6 +54,9 @@ listing:
   blocks: false
   total: false
 
+preview:
+  pdf: manual
+
 performance:
   workers: 0
   max_entries: 500000
@@ -98,6 +101,7 @@ heatmap:
 | `listing.links` | bool | `false` | link-count column; implies long |
 | `listing.blocks` | bool | `false` | allocated 512-byte blocks; implies long |
 | `listing.total` | bool | `false` | `total N` per long section; implies long |
+| `preview.pdf` | string | `manual` | explorer PDF thumbnails: `manual` (`p`), `auto` (small files after a short delay), `off` |
 | `performance.workers` | int | `0` | `0` = auto (`min(8, NumCPU)`) |
 | `performance.max_entries` | int | `500000` | truncation guard |
 | `git.enabled` | bool | `true` | kill switch: `false` rejects `--git`. Git is only consulted when `--git` is passed |
@@ -161,6 +165,7 @@ heatmap:
 | `LSDX_TIME_STYLE` | `listing.time_style` / `--time-style` |
 | `LSDX_META_COLOR` | `listing.meta_color` / `--meta-color` |
 | `LSDX_PAGER` | `listing.pager` / `--pager` (`--no-pager`) |
+| `LSDX_PDF_PREVIEW` | `preview.pdf` / `--pdf-preview` |
 | `LSDX_INODE` | `listing.inode` / `--inode` |
 | `LSDX_LINKS` | `listing.links` / `--links` |
 | `LSDX_BLOCKS` | `listing.blocks` / `--blocks` |
@@ -187,6 +192,8 @@ key: `-R`/`--recursive`, `--watch`/`--watch-interval`, `--compare`,
 `--ls-colors`, `--quoting-style`, `--block-size`/`-k`/`--si`, and `-u`/`-c`.
 `LS_COLORS` and the pager command (`PAGER`) are read from the environment;
 `LSDX_PAGER` sets the paging mode (`never`, `auto`, `always`).
+`preview.pdf` controls explorer PDFs: `manual` waits for `p`, `auto` renders
+files up to 10 MiB after a 200 ms delay, and `off` disables PDF thumbnails.
 
 ## Project-local configs
 

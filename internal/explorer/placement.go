@@ -19,15 +19,28 @@ func (m *Model) nextImageID() uint32 {
 // rectangle. Kitty (and terminals implementing its graphics protocol) draws
 // the raster underneath the text, so the view keeps those cells blank.
 func (m *Model) placePreviewCmd() tea.Cmd {
-	if m.imageProto != ImagesKitty || m.preview.img == nil {
+	if (m.imageProto != ImagesKitty && m.imageProto != ImagesSixel) || m.preview.img == nil {
 		return nil
 	}
 	rect, ok := m.imageRect()
 	if !ok {
 		return m.deletePlacementCmd()
 	}
-	if m.placement.active && m.placement.path == m.preview.path && m.placement.rect.equal(rect) {
+	if m.placement.active && m.placement.proto == m.imageProto &&
+		m.placement.path == m.preview.path && m.placement.rect.equal(rect) {
 		return nil
+	}
+	if m.imageProto == ImagesSixel {
+		seq, err := sixelEncode(m.preview.img, rect)
+		if err != nil {
+			m.preview.note = "image display failed: " + err.Error()
+			return nil
+		}
+		if m.placement.active {
+			seq = sixelClear(m.placement.rect) + seq
+		}
+		m.placement = imagePlacement{active: true, path: m.preview.path, rect: rect, proto: ImagesSixel}
+		return sixelPlaceCmd(m.previewToken, seq)
 	}
 	id := m.nextImageID()
 	seq, err := kittyPlace(id, m.preview.img, rect.x, rect.y, rect.w, rect.h)
@@ -38,7 +51,7 @@ func (m *Model) placePreviewCmd() tea.Cmd {
 	if m.placement.active {
 		seq = kittyDelete(m.placement.id) + seq
 	}
-	m.placement = imagePlacement{active: true, id: id, path: m.preview.path, rect: rect}
+	m.placement = imagePlacement{active: true, id: id, path: m.preview.path, rect: rect, proto: ImagesKitty}
 	return tea.Raw(seq)
 }
 
@@ -46,16 +59,23 @@ func (m *Model) deletePlacementCmd() tea.Cmd {
 	if !m.placement.active {
 		return nil
 	}
-	id := m.placement.id
+	p := m.placement
 	m.placement = imagePlacement{}
-	return tea.Raw(kittyDelete(id))
+	if p.proto == ImagesSixel {
+		return tea.Raw(sixelClear(p.rect))
+	}
+	return tea.Raw(kittyDelete(p.id))
 }
 
 // cleanupImages removes the last image after the program exits. Alt-screen
 // teardown usually clears it, but deleting releases the terminal's image store.
 func (m *Model) cleanupImages() {
 	if m.placement.active {
-		fmt.Fprint(os.Stdout, kittyDelete(m.placement.id))
+		if m.placement.proto == ImagesSixel {
+			fmt.Fprint(os.Stdout, sixelClear(m.placement.rect))
+		} else {
+			fmt.Fprint(os.Stdout, kittyDelete(m.placement.id))
+		}
 		m.placement = imagePlacement{}
 	}
 }
@@ -63,7 +83,7 @@ func (m *Model) cleanupImages() {
 // imageRect mirrors the layout math in previewLines: metadata, separator, then
 // a centered image in the remaining pane.
 func (m *Model) imageRect() (imageRect, bool) {
-	if m.imageProto != ImagesKitty || m.preview.img == nil {
+	if (m.imageProto != ImagesKitty && m.imageProto != ImagesSixel) || m.preview.img == nil {
 		return imageRect{}, false
 	}
 	n := m.current()

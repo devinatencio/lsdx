@@ -59,10 +59,12 @@ metacharacters
 name, --mode substring to always match literally, or --mode regex for a
 regular expression. Cloud-sync directories are skipped by default because a
 blocked provider read cannot be interrupted; --include-cloud opts back in.
+Use --ignore (or its --exclude alias) to prune names or paths during the walk.
 Matches stream as they are found; the walk runs to the end unless --limit
 caps it. The default output is a long listing with the full absolute path;
 use --format path for scripting.`,
 		Example: `  lsdx find tar.gz ~/Downloads
+  lsdx find tar.gz ~/Downloads --exclude cache
   lsdx find '*.dmg' ~/Code
   lsdx find tar.gz --mode exact
   lsdx find '^linux-.*\.tar\.gz$' --mode regex ~/Downloads
@@ -106,6 +108,7 @@ use --format path for scripting.`,
 	fs := cmd.Flags()
 	fs.BoolVarP(&f.all, "all", "a", false, "include hidden entries (find already does)")
 	fs.StringArrayVar(&f.ignore, "ignore", nil, "ignore glob (repeatable): base name or root-relative path")
+	fs.StringArrayVar(&f.ignore, "exclude", nil, "alias for --ignore (repeatable)")
 	fs.BoolVar(&f.gitIgnore, "git-ignore", false, "honor .gitignore files from the search root")
 	fs.StringVar(&f.only, "only", "all", "result kinds: all, dirs, files")
 	fs.IntVar(&f.depth, "depth", 0, "maximum depth (0 = unlimited)")

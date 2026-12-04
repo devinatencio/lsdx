@@ -103,6 +103,14 @@ listing:
   # Print "total N" before each long-view section.
   total: false
 
+preview:
+  # PDF thumbnails in the explorer: manual, auto, off.
+  #   manual - show "press p" and render only on request (default)
+  #   auto   - render page one after a short delay for files up to 10 MiB
+  #   off    - never render PDF previews
+  # Env: LSDX_PDF_PREVIEW. Flag: --pdf-preview.
+  pdf: manual
+
 performance:
   # Worker goroutines for metadata batches and recursive scans. 0 = auto
   # (min(8, NumCPU)). Higher is not always faster on local SSDs.

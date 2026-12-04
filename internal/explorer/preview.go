@@ -2,12 +2,14 @@ package explorer
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"image"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -49,20 +51,43 @@ func (m *Model) syncPreview() tea.Cmd {
 	if m.preview.requested && m.preview.path == n.path {
 		return nil
 	}
+	if m.preview.path != "" && m.preview.path != n.path {
+		m.cancelPDF()
+	}
 	if filetype.CategoryOf(n.e.Name) == filetype.PDF {
+		if m.opts.PDFPreview == PDFOff {
+			m.cancelPDF()
+			m.previewToken++
+			m.preview = previewState{
+				path: n.path, requested: true,
+				note: "PDF preview disabled (preview.pdf: off)",
+			}
+			return m.deletePlacementCmd()
+		}
 		if img, ok := m.images[n.path]; ok {
+			m.cancelPDF()
 			m.previewToken++
 			m.preview = previewState{path: n.path, requested: true, img: img}
 			return m.placePreviewCmd()
 		}
+		m.cancelPDF()
 		m.previewToken++
-		m.preview = previewState{
-			path: n.path, requested: true,
-			note: "PDF · press p to preview the first page",
+		token := m.previewToken
+		note := ""
+		switch {
+		case m.style.Profile() != theme.TrueColor:
+			note = "PDF preview needs a truecolor terminal"
+		case m.opts.PDFPreview == PDFAuto && m.pdfTooLarge(n):
+			note = "PDF · press p to preview (large file)"
+		case m.opts.PDFPreview == PDFAuto:
+			m.preview = previewState{path: n.path, requested: true, note: "PDF · previewing…"}
+			return batchCmds(m.deletePlacementCmd(), tea.Tick(pdfAutoDebounce, func(time.Time) tea.Msg {
+				return pdfAutoMsg{token: token, path: n.path}
+			}))
+		default:
+			note = "PDF · press p to preview the first page"
 		}
-		if m.style.Profile() != theme.TrueColor {
-			m.preview.note = "PDF preview needs a truecolor terminal"
-		}
+		m.preview = previewState{path: n.path, requested: true, note: note}
 		return m.deletePlacementCmd()
 	}
 	if isImageName(n.e.Name) {
@@ -85,6 +110,7 @@ func (m *Model) syncPreview() tea.Cmd {
 }
 
 func (m *Model) startTextPreview(n *node) tea.Cmd {
+	m.cancelPDF()
 	del := m.deletePlacementCmd()
 	m.previewToken++
 	token := m.previewToken
@@ -101,6 +127,7 @@ func (m *Model) startTextPreview(n *node) tea.Cmd {
 }
 
 func (m *Model) startImagePreview(n *node) tea.Cmd {
+	m.cancelPDF()
 	del := m.deletePlacementCmd()
 	m.previewToken++
 	token := m.previewToken
@@ -120,6 +147,10 @@ func (m *Model) requestPDFPreview() tea.Cmd {
 	if n == nil || filetype.CategoryOf(n.e.Name) != filetype.PDF {
 		return nil
 	}
+	if m.opts.PDFPreview == PDFOff {
+		m.preview.note = "PDF preview disabled (preview.pdf: off)"
+		return nil
+	}
 	if m.style.Profile() != theme.TrueColor {
 		m.preview.note = "PDF preview needs a truecolor terminal"
 		return nil
@@ -130,20 +161,35 @@ func (m *Model) requestPDFPreview() tea.Cmd {
 	return m.startPDFPreview(n)
 }
 
+func (m *Model) pdfTooLarge(n *node) bool {
+	return n.e.Has&entry.NeedSize != 0 && n.e.Meta.Size > pdfAutoMaxBytes
+}
+
+func (m *Model) cancelPDF() {
+	if m.pdfCancel != nil {
+		m.pdfCancel()
+		m.pdfCancel = nil
+	}
+}
+
 func (m *Model) startPDFPreview(n *node) tea.Cmd {
+	m.cancelPDF()
 	del := m.deletePlacementCmd()
 	m.previewToken++
 	token := m.previewToken
 	m.preview = previewState{path: n.path, loading: true, token: token, requested: true}
 	root, path := m.root.path, n.path
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.pdfCancel = cancel
 	cmd := func() tea.Msg {
-		img, err := loadPDFPreview(root, path)
+		img, err := loadPDFPreview(ctx, root, path)
 		return imageLoadedMsg{token: token, path: path, img: img, err: err, pdf: true}
 	}
 	return batchCmds(del, cmd)
 }
 
 func (m *Model) clearPreview() tea.Cmd {
+	m.cancelPDF()
 	del := m.deletePlacementCmd()
 	if m.preview.path != "" || m.preview.requested {
 		m.previewToken++

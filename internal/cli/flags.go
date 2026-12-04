@@ -92,6 +92,7 @@ type flagValues struct {
 	tree          bool
 	recursive     bool
 	oneline       bool
+	across        bool
 	reverse       bool
 	sortSize      bool
 	sortTime      bool
@@ -138,14 +139,15 @@ type flagValues struct {
 	depth int
 	width int
 
-	theme    string
-	icons    string
-	color    string
-	images   string
-	lsColors string
-	pager    string
-	noPager  bool
-	watch    bool
+	theme      string
+	icons      string
+	color      string
+	images     string
+	pdfPreview string
+	lsColors   string
+	pager      string
+	noPager    bool
+	watch      bool
 
 	watchInterval time.Duration
 	compare       bool
@@ -171,6 +173,7 @@ func registerFlags(cmd *cobra.Command, f *flagValues) {
 	fs.BoolVarP(&f.recursive, "recursive", "R", false, "recursive flat listing (not a tree)")
 	fs.BoolVarP(&f.oneline, "oneline", "1", false, "one entry per line")
 	fs.BoolVarP(&f.reverse, "reverse", "r", false, "reverse the sort order")
+	fs.BoolVarP(&f.across, "across", "x", false, "grid: fill rows left-to-right (ls -x)")
 	fs.BoolVarP(&f.sortSize, "sort-size", "S", false, "sort by size, largest first (like ls -S)")
 	fs.BoolVarP(&f.sortTime, "sort-time", "t", false, "sort by modification time, newest first (like ls -t)")
 	fs.BoolVar(&f.json, "json", false, "machine-readable JSON output")
@@ -207,6 +210,7 @@ func registerFlags(cmd *cobra.Command, f *flagValues) {
 	fs.IntVar(&f.top, "top", 10, "heatmap: rows in each ranking")
 	fs.BoolVar(&f.nested, "nested", false, "heatmap: keep nested directories instead of pruning them")
 	fs.StringArrayVar(&f.ignore, "ignore", nil, "ignore glob (repeatable): base name or root-relative path")
+	fs.StringArrayVar(&f.ignore, "exclude", nil, "alias for --ignore (repeatable)")
 	fs.BoolVar(&f.gitIgnore, "git-ignore", false, "honor .gitignore files from the listing root (read-only)")
 	fs.StringVar(&f.only, "only", "all", "flat listings: all, dirs, files")
 
@@ -218,7 +222,8 @@ func registerFlags(cmd *cobra.Command, f *flagValues) {
 	_ = cmd.RegisterFlagCompletionFunc("theme", completeThemes)
 	fs.StringVar(&f.icons, "icons", "auto", "icons: auto, always, never")
 	fs.StringVar(&f.color, "color", "auto", "color: auto, always, never")
-	fs.StringVar(&f.images, "images", "auto", "explorer images: auto (default), blocks, kitty")
+	fs.StringVar(&f.images, "images", "auto", "explorer images: auto (default), blocks, kitty, sixel")
+	fs.StringVar(&f.pdfPreview, "pdf-preview", "manual", "PDF previews in the explorer: manual, auto, off")
 	fs.StringVar(&f.lsColors, "ls-colors", "auto", "use LS_COLORS for name colors: auto, always, never")
 	fs.StringVar(&f.pager, "pager", "never", "page long output through $PAGER: never, auto, always")
 	fs.BoolVar(&f.noPager, "no-pager", false, "disable paging (same as --pager=never)")
@@ -274,11 +279,13 @@ type runOptions struct {
 	nested        bool
 	top           int
 	images        explorer.ImagesMode
+	pdfPreview    explorer.PDFPreviewMode
 	ignore        []string
 	gitIgnore     bool
 	only          fsx.Only
 	choose        bool
 	smart         bool
+	across        bool
 	classify      theme.Mode
 	hyperlink     bool
 	timeStyle     humanize.TimeStyle
@@ -337,7 +344,7 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 		quiet = f.quiet
 	}
 	ignorePatterns := cfg.Listing.Ignore
-	if changed("ignore") {
+	if changed("ignore") || changed("exclude") {
 		ignorePatterns = f.ignore
 	}
 	if err := ignore.Validate(ignorePatterns); err != nil {
@@ -467,6 +474,17 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 	}
 	if changed("images") && !interactive {
 		return nil, usagef("--images requires --interactive")
+	}
+	pdfPreviewSpec := cfg.Preview.PDF
+	if changed("pdf-preview") {
+		pdfPreviewSpec = f.pdfPreview
+	}
+	pdfPreviewMode, err := explorer.ParsePDFPreview(pdfPreviewSpec)
+	if err != nil {
+		return nil, usagef("--pdf-preview: %v", err)
+	}
+	if changed("pdf-preview") && !interactive {
+		return nil, usagef("--pdf-preview requires --interactive")
 	}
 	if f.allocated && !f.heatmap {
 		return nil, usagef("--allocated requires --heatmap")
@@ -849,11 +867,13 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 		nested:        f.nested,
 		top:           top,
 		images:        imagesMode,
+		pdfPreview:    pdfPreviewMode,
 		ignore:        ignorePatterns,
 		gitIgnore:     gitIgnore,
 		only:          only,
 		choose:        f.choose,
 		smart:         smart,
+		across:        f.across,
 		classify:      classify,
 		hyperlink:     hyperlink,
 		timeStyle:     timeStyle,

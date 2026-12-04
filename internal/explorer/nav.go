@@ -22,6 +22,10 @@ func (m *Model) handleKey(k key) tea.Cmd {
 		switch k.name {
 		case "?", "esc", "enter", "q":
 			m.help = false
+			if m.imageProto == ImagesSixel {
+				m.placement = imagePlacement{}
+			}
+			return m.placePreviewCmd()
 		}
 		return nil
 	}

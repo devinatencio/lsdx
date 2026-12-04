@@ -38,6 +38,7 @@ func runExplorer(cmd *cobra.Command, o *runOptions) error {
 		Workers:    o.workers,
 		MaxEntries: o.maxEntries,
 		Images:     o.images,
+		PDFPreview: o.pdfPreview,
 		Ignore:     o.ignore,
 		GitIgnore:  o.gitIgnore,
 		Choose:     o.choose,

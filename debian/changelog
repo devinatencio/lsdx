@@ -1,3 +1,11 @@
+lsdx (1.1.1) unstable; urgency=medium
+
+  * Add Sixel image previews and preview.pdf manual/auto/off.
+  * Add ls -x style --across grid order.
+  * Add --exclude as an alias for --ignore.
+
+ -- Devin Atencio <devin@users.noreply.github.com>  Fri, 04 Dec 2026 00:00:00 +0000
+
 lsdx (1.1.0) unstable; urgency=medium
 
   * Preview the first page of PDFs on demand in the explorer.

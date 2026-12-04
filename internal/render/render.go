@@ -29,6 +29,8 @@ import (
 type Options struct {
 	Width int // 0 = unlimited (piped output)
 	Style *theme.Style
+	// Across fills grid rows left-to-right instead of column-first (ls -x).
+	Across bool
 	// LSColors, when non-nil, colors entry names from LS_COLORS instead of
 	// the theme's name roles.
 	LSColors     *lscolors.Table

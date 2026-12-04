@@ -36,6 +36,7 @@ type Options struct {
 	MaxEntries   int
 	PreviewBytes int
 	Images       ImagesMode
+	PDFPreview   PDFPreviewMode
 	Ignore       []string
 	GitIgnore    bool
 	Choose       bool
@@ -118,6 +119,7 @@ type Model struct {
 
 	preview      previewState
 	previewToken int
+	pdfCancel    context.CancelFunc
 	images       map[string]image.Image
 	imageOrder   []string
 	imageProto   ImagesMode
@@ -218,6 +220,20 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onPreviewLoaded(msg)
 	case imageLoadedMsg:
 		return m, m.onImageLoaded(msg)
+	case pdfAutoMsg:
+		if msg.token != m.previewToken || m.opts.PDFPreview != PDFAuto {
+			return m, nil
+		}
+		n := m.current()
+		if n == nil || n.path != msg.path {
+			return m, nil
+		}
+		return m, m.startPDFPreview(n)
+	case sixelPlaceMsg:
+		if msg.token != m.previewToken {
+			return m, nil
+		}
+		return m, tea.Raw(msg.seq)
 	}
 	return m, nil
 }

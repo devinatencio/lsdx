@@ -98,7 +98,7 @@ func TestLoadPDFPreview(t *testing.T) {
 	if err := os.WriteFile(path, makePDF(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	img, err := loadPDFPreview(root, path)
+	img, err := loadPDFPreview(t.Context(), root, path)
 	if err != nil {
 		t.Fatal(err)
 	}

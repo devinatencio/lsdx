@@ -479,29 +479,45 @@ func TestModeString(t *testing.T) {
 
 func TestGridLayout(t *testing.T) {
 	widths := []int{4, 7, 6, 5, 5}
-	ncols, rows, colW := gridLayout(widths, 60)
+	ncols, rows, colW := gridLayout(widths, 60, false)
 	if ncols != 5 || rows != 1 {
 		t.Fatalf("60 cols: ncols=%d rows=%d", ncols, rows)
 	}
 	if len(colW) != 5 || colW[1] != 7 {
 		t.Fatalf("colW=%v", colW)
 	}
-	ncols, rows, _ = gridLayout(widths, 18)
+	ncols, rows, _ = gridLayout(widths, 18, false)
 	if ncols != 2 || rows != 3 {
 		t.Fatalf("18 cols: ncols=%d rows=%d", ncols, rows)
 	}
-	ncols, rows, _ = gridLayout(widths, 5)
+	ncols, rows, _ = gridLayout(widths, 5, false)
 	if ncols != 1 || rows != 5 {
 		t.Fatalf("5 cols: ncols=%d rows=%d", ncols, rows)
 	}
-	if n, r, w := gridLayout(nil, 80); n != 0 || r != 0 || w != nil {
+	if n, r, w := gridLayout(nil, 80, false); n != 0 || r != 0 || w != nil {
 		t.Fatalf("empty: %d %d %v", n, r, w)
+	}
+}
+
+func TestGridLayoutAcross(t *testing.T) {
+	widths := []int{10, 1, 1, 1, 10}
+
+	// Column-major puts the two long names in the same column.
+	_, rows, colW := gridLayout(widths, 23, false)
+	if rows != 3 || len(colW) != 2 || colW[0] != 10 || colW[1] != 10 {
+		t.Fatalf("column layout: rows=%d colW=%v", rows, colW)
+	}
+
+	// Across spreads them over the first row.
+	ncols, rows, colW := gridLayout(widths, 23, true)
+	if ncols != 2 || rows != 3 || len(colW) != 2 || colW[0] != 10 || colW[1] != 1 {
+		t.Fatalf("across layout: ncols=%d rows=%d colW=%v", ncols, rows, colW)
 	}
 }
 
 func TestGridPacksMixedWidths(t *testing.T) {
 	widths := []int{6, 9, 18, 11, 11, 4, 9, 8, 7, 10, 8}
-	ncols, rows, colW := gridLayout(widths, 140)
+	ncols, rows, colW := gridLayout(widths, 140, false)
 	if rows != 1 || ncols != len(widths) {
 		t.Fatalf("mixed widths: ncols=%d rows=%d", ncols, rows)
 	}
@@ -521,7 +537,7 @@ func TestGridLayoutMinimalRows(t *testing.T) {
 			widths[i] = 1 + rng.Intn(30)
 		}
 		width := 10 + rng.Intn(300)
-		_, rows, colW := gridLayout(widths, width)
+		_, rows, colW := gridLayout(widths, width, false)
 		want := bruteRows(widths, width)
 		if rows != want {
 			t.Fatalf("n=%d width=%d: rows=%d want %d", n, width, rows, want)

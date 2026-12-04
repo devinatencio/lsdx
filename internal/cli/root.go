@@ -89,6 +89,7 @@ follows symlinks, and never consults Git.
 
 Views
   (default)      multi-column grid
+  -x, --across   grid: fill rows left-to-right (ls -x)
   --oneline      one entry per line
   --long         permissions, owner, group, size, time
   -n             numeric UID/GID (implies --long)
@@ -131,7 +132,8 @@ Views
   --nested       with --heatmap, include nested directories (repeats bytes)
   --interactive  full-screen explorer with previews and fuzzy filtering
   --choose       interactive picker; chosen paths are printed to stdout
-  --images MODE  explorer images: auto (default), blocks, kitty
+  --images MODE  explorer images: auto (default), blocks, kitty, sixel
+  --pdf-preview  explorer PDFs: manual (default), auto, off
   --ls-colors M  name colors from $LS_COLORS: auto, always, never
   --pager M      page long output through $PAGER: never, auto, always
   --no-pager     disable paging (same as --pager=never)
@@ -351,6 +353,7 @@ func runListTo(ctx context.Context, o *runOptions, stdout io.Writer, errw io.Wri
 		}
 		ropts := render.Options{
 			Width:        o.width,
+			Across:       o.across,
 			Style:        o.style,
 			Long:         o.mode == ModeTree && o.long,
 			HideOwner:    !o.owner,

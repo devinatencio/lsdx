@@ -118,6 +118,7 @@ never mistaken for complete ones.
 | `-S`, `--sort-size` | off | sort by size, largest first; `-r` flips it |
 | `-t`, `--sort-time` | off | sort by modification time, newest first; `-u`/`-c` switch to access/change time; `-r` flips it |
 | `-r`, `--reverse` | off | reverse the final order (including tie-breaks) |
+| `-x`, `--across` | off | grid: fill rows left-to-right instead of down columns |
 | `--sort <keys>` | `name` | comma-separated keys: `name`, `size`, `time` (`mtime`), `ctime`, `birthtime`, `type`, `ext`, `none` |
 | `--dirs-first` | off | group directories before other entries |
 | `--depth <n>` | `4` (tree/visual), `0` (heatmap) | levels; `0` = unlimited (hard cap 256) |
@@ -125,9 +126,11 @@ never mistaken for complete ones.
 | `--top <n>` | `10` | heatmap: rows kept in each ranking |
 | `--nested` | off | heatmap: keep nested directories (bytes repeat) |
 | `--ignore <glob>` | — | repeatable; base name, or root-relative path when it contains `/`; `**` crosses directories |
+| `--exclude <glob>` | — | alias for `--ignore` |
 | `--git-ignore` | off | honor `.gitignore` files from the listing root downward (read-only) |
 | `--only <kind>` | `all` | flat views: `all`, `dirs`, `files` |
-| `--images <mode>` | `auto` | explorer images: `auto`, `blocks`, `kitty` |
+| `--images <mode>` | `auto` | explorer images: `auto`, `blocks`, `kitty`, `sixel` |
+| `--pdf-preview <mode>` | `manual` | explorer PDFs: `manual`, `auto`, `off` |
 
 Sorting is natural and case-insensitive: `file2` before `file10`, and `A`
 groups with `a`. Ties are broken by name, so output is deterministic. `none`
@@ -165,13 +168,14 @@ they cost nothing for entries that are hidden and they compose with every view.
 
 `--find` is a recursive, name-based search. It is also available as the
 `lsdx find <query> [path...]` subcommand, which accepts the same `--mode`,
-`--format`, `--limit`, `--ignore`, `--git-ignore`, `--only` and `--depth`
-options under their short names.
+`--format`, `--limit`, `--ignore`/`--exclude`, `--git-ignore`, `--only` and
+`--depth` options under their short names.
 
 ```sh
 lsdx / --find UC_SIRI_ASR_ASSISTANT_EN_US_EN_US_H17S_Cryptex.dmg
 lsdx find UC_SIRI_ASR_ASSISTANT_EN_US_EN_US_H17S_Cryptex.dmg /
 lsdx find tar.gz ~/Downloads              # literal: foo.tar.gz
+lsdx find tar.gz ~/Downloads --exclude cache
 lsdx find tar.gz ~/Downloads --mode exact # only a file named tar.gz
 lsdx find '^linux-.*\.tar\.gz$' ~/Downloads --regex
 lsdx find '*.dmg' ~/Code --format path
@@ -194,7 +198,8 @@ lsdx / --find cryptex --depth 6 --ignore .git
   default: the walk runs to the end, or until `--find-limit N` is reached
   (default `0` = unlimited). A reached cap prints a warning.
 - Hidden entries are included (this is a search). `--ignore` and
-  `--git-ignore` prune as usual; add `--ignore .git` when scanning large trees.
+  `--git-ignore` prune as usual; `--exclude` is an alias for `--ignore`. Add
+  `--ignore .git` when scanning large trees.
   `--fast` (or `--find-fast` with the flag form) skips common VCS/build/cache
   directories: `.git`, `target`, `node_modules`, `dist`, `build`, `.venv`,
   `__pycache__`, `.cache` and friends.
@@ -461,8 +466,9 @@ on both stdin and stdout; otherwise it exits with code 1 before touching the
 screen.
 
 `lsdx explore` exposes only browsing flags: `--all`, `--sort`, `--theme`,
-`--icons`, `--color`, `--no-color`, `--images`, `--ignore`, `--git-ignore` and
-`--choose`. Other view flags are rejected, and `--config` is inherited.
+`--icons`, `--color`, `--no-color`, `--images`, `--pdf-preview`,
+`--ignore`/`--exclude`, `--git-ignore` and `--choose`. Other view flags are
+rejected, and `--config` is inherited.
 
 
 | Key | Action |
@@ -511,18 +517,28 @@ plus content:
   AVIF, TIFF, SVG and RAW are converted to PNG by `sips` on macOS or
   ImageMagick on Linux when available.
 - `--images=auto` (default) uses kitty graphics when the terminal is known to
-  support it (kitty, WezTerm, Ghostty, Warp, Konsole ≥22.04, iTerm2 ≥3.5) and
-  falls back to blocks otherwise.
+  support it (kitty, WezTerm, Ghostty, Warp, Konsole ≥22.04, iTerm2 ≥3.5),
+  Sixel for Tabby, foot, Windows Terminal, mlterm and Contour, and blocks
+  otherwise.
 - `--images=blocks` renders truecolor half-blocks (`▀`): native, works over SSH,
   needs no external viewer or graphics protocol.
 - `--images=kitty` transmits the downsampled raster through the kitty graphics
   protocol and places it under the blank preview cells, so the terminal shows
   the real pixels instead of ~60-column blocks. Inside tmux it requires
   `allow-passthrough`.
+- `--images=sixel` transmits a dithered Sixel bitmap. Sixel lives in the
+  terminal grid rather than a separate image layer, so the TUI re-emits it when
+  the preview changes. `LSDX_CELL_PIXELS=WxH` overrides the detected cell size
+  when the image is too small or too large.
 - Forcing `--images=kitty` on a terminal without the protocol shows blank
-  preview cells; `blocks` is the portable choice.
-- PDFs are not parsed while scrolling. They show `press p` and render page one
-  on demand with `sips`/`qlmanage` (macOS) or `pdftoppm`/`mutool` (Linux), in a
+  preview cells; `blocks` is the portable choice. Sixel on an unsupported
+  terminal prints escape data, so use it explicitly only when your terminal
+  supports it.
+- PDFs default to manual: they show `press p` and render page one on demand
+  with `sips`/`qlmanage` (macOS) or `pdftoppm`/`mutool` (Linux). Set
+  `preview.pdf: auto` (or `--pdf-preview=auto`) to render files up to 10 MiB
+  after a 200 ms delay; larger files stay manual. `off` disables PDF previews.
+  Rendering runs in a
   separate process with a 4-second timeout, a 48 MiB input cap and a private
   temp copy. External image converters use the same caps and timeout. These
   renderers are not sandboxed, so treat preview as a bounded system tool, not a
