@@ -173,9 +173,9 @@ func previewSnapshot() *entry.Snapshot {
 
 func newThemePreviewCmd(f *flagValues) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "preview <id|path>",
-		Short: "render a sample grid and long listing with a theme",
-		Args:  cobra.ExactArgs(1),
+		Use:               "preview <id|path>",
+		Short:             "render a sample grid and long listing with a theme",
+		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeThemes,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			spec := args[0]
