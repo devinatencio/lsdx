@@ -109,7 +109,14 @@ Images are previews too:
 
 ## Install
 
-Requires **Go 1.26 or newer** (`os.Root`, `testing/synctest`, and Bubble Tea v2).
+macOS, with Homebrew:
+
+```sh
+brew install devinatencio/tap/lsdx
+```
+
+Any platform with **Go 1.26 or newer** (`os.Root`, `testing/synctest`, and
+Bubble Tea v2):
 
 ```sh
 go install github.com/devinatencio/lsdx/cmd/lsdx@latest

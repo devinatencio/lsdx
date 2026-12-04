@@ -1,5 +1,20 @@
 # Install
 
+## Homebrew (macOS)
+
+```sh
+brew install devinatencio/tap/lsdx
+```
+
+The formula builds from source with Go, so no prebuilt binary, code signing or
+notarization is involved. It installs the binary, man page and bash, zsh and
+fish completions.
+
+```sh
+brew upgrade lsdx                    # new tagged release
+brew install --HEAD devinatencio/tap/lsdx   # latest main
+```
+
 ## With Go (any Linux or macOS)
 
 Go **1.26+** is required (verified with `GOTOOLCHAIN=go1.26.0`). Bubble Tea v2.2 sets the floor.
