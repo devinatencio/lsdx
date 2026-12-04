@@ -145,14 +145,14 @@ packaging:
 
 ```sh
 make package-rpm     # RPM: dist/*.rpm (needs rpmbuild, Linux)
-make package-deb     # DEB: ../lsdx_1.0.3_*.deb (needs dpkg-buildpackage)
+make package-deb     # DEB: ../lsdx_1.1.0_*.deb (needs dpkg-buildpackage)
 ```
 
 Or build both `.deb` and `.rpm` on any host (including macOS) with
 [nfpm](https://nfpm.goreleaser.com), no `rpmbuild`/`dpkg`/root required:
 
 ```sh
-make package-nfpm                 # dist/lsdx_1.0.3-1_amd64.deb + .x86_64.rpm
+make package-nfpm                 # dist/lsdx_1.1.0-1_amd64.deb + .x86_64.rpm
 make package-nfpm PKG_ARCH=arm64  # arm64
 make package-nfpm-all             # both architectures
 ```
