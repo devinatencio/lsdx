@@ -1,4 +1,4 @@
-.TH LSDX 1 "December 2026" "lsdx 1.0.1" "User Commands"
+.TH LSDX 1 "December 2026" "lsdx 1.0.2" "User Commands"
 .SH NAME
 lsdx \- fast, colorful directory lister
 .SH SYNOPSIS
@@ -97,8 +97,12 @@ SI units (\-\-si).
 .B \-\-ls-colors auto|always|never
 Color names from the LS_COLORS environment variable.
 .TP
-.B \-\-pager auto|always|never
-Page long output through $PAGER (default less \-R).
+.B \-\-pager never|auto|always
+Page long output through $PAGER (default less \-R). The default is never;
+auto pages only on a terminal when the listing is taller than the screen.
+.TP
+.B \-\-no-pager
+Disable paging (same as \-\-pager=never).
 .TP
 .B \-\-meta-color theme|text
 Long metadata colors: theme roles or the body-text color.

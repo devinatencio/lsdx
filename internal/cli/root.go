@@ -129,7 +129,8 @@ Views
   --choose       interactive picker; chosen paths are printed to stdout
   --images MODE  explorer images: auto (default), blocks, kitty
   --ls-colors M  name colors from $LS_COLORS: auto, always, never
-  --pager M      page long output through $PAGER: auto, always, never
+  --pager M      page long output through $PAGER: never, auto, always
+  --no-pager     disable paging (same as --pager=never)
   --watch        re-list when the directory changes (Ctrl+C to stop)
   --compare      compare two directory trees (two paths)
   -q, --quiet    suppress non-fatal warnings (truncation still reported)

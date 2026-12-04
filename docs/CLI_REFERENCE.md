@@ -245,7 +245,8 @@ more specific root such as `~/` or `/System`.
 | `--bars` | off | six-cell size bars (implies `--long`; needs >80 columns) |
 | `--sizes` | off | tree: show directory subtree totals (apparent; hardlinks once) |
 | `--ls-colors <mode>` | `auto` | color names from `$LS_COLORS`: `auto`, `always`, `never` |
-| `--pager <mode>` | `auto` | page long output through `$PAGER`: `auto`, `always`, `never` |
+| `--pager <mode>` | `never` | page long output through `$PAGER`: `never`, `auto`, `always` |
+| `--no-pager` | off | disable paging (same as `--pager=never`) |
 | `-q`, `--quiet` | off | suppress non-fatal warnings; truncation is still reported |
 | `--mime` | off | MIME column in `--smart` |
 | `--width <n>` | auto | force a layout width; automatic width uses the terminal ioctl, with `$COLUMNS` only as a non-TTY fallback |
@@ -378,14 +379,17 @@ lsdx --ls-colors=never           # ignore $LS_COLORS, keep the theme
 
 ### Paging
 
-`--pager=auto` (default) sends long listings to `$PAGER` (default `less -R`)
-only when the output is a terminal and taller than the screen. `always` pages
-regardless of length; `never` disables it. Piped output is never paged.
+`--pager=never` (default) writes directly, like `ls`. `auto` sends long
+listings to `$PAGER` (default `less -R`) only when the output is a terminal and
+taller than the screen. `always` pages regardless of length. Piped output is
+never paged. `--no-pager` is shorthand for `--pager=never`.
+
+Set it persistently with `listing.pager` in the config or `LSDX_PAGER`.
 
 ```sh
-lsdx -lR --pager                 # page a long recursive listing
-PAGER='less -R' lsdx -lR
-lsdx --pager=never -lR           # disable paging
+lsdx -lR --pager=auto            # page a long recursive listing when needed
+PAGER='less -R' lsdx -lR --pager=always
+lsdx --no-pager -lR              # explicit; also the default
 ```
 
 ## Disk usage

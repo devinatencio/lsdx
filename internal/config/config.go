@@ -60,6 +60,7 @@ type Listing struct {
 	Hyperlink    string   `yaml:"hyperlink"`
 	TimeStyle    string   `yaml:"time_style"`
 	MetaColor    string   `yaml:"meta_color"`
+	Pager        string   `yaml:"pager"`
 	Inode        bool     `yaml:"inode"`
 	Links        bool     `yaml:"links"`
 	Blocks       bool     `yaml:"blocks"`
@@ -102,6 +103,31 @@ func ParseMetaColor(s string) (string, error) {
 	return "", fmt.Errorf("meta color %q (want theme or text)", s)
 }
 
+// Pager modes for listing.pager, --pager and LSDX_PAGER.
+const (
+	// PagerNever writes directly; this is the default because an ls-style
+	// listing should not take over the screen unless the user asks it to.
+	PagerNever = "never"
+	// PagerAuto pages only on a terminal when the listing is taller than the
+	// screen. Piped output is never paged.
+	PagerAuto = "auto"
+	// PagerAlways pages regardless of length.
+	PagerAlways = "always"
+)
+
+// ParsePager normalizes the pager setting. Empty means never.
+func ParsePager(s string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", PagerNever:
+		return PagerNever, nil
+	case PagerAuto:
+		return PagerAuto, nil
+	case PagerAlways:
+		return PagerAlways, nil
+	}
+	return "", fmt.Errorf("pager mode %q (want never, auto or always)", s)
+}
+
 // Defaults returns the built-in configuration.
 func Defaults() Config {
 	return Config{
@@ -118,6 +144,7 @@ func Defaults() Config {
 			Hyperlink:   "auto",
 			TimeStyle:   "default",
 			MetaColor:   MetaColorTheme,
+			Pager:       PagerNever,
 		},
 		Performance: Performance{
 			Workers:    0, // auto
@@ -264,6 +291,14 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("listing.meta_color: %w", err)
 	}
 	c.Listing.MetaColor = metaColor
+	if c.Listing.Pager == "" {
+		c.Listing.Pager = PagerNever
+	}
+	pager, err := ParsePager(c.Listing.Pager)
+	if err != nil {
+		return fmt.Errorf("listing.pager: %w", err)
+	}
+	c.Listing.Pager = pager
 	if c.Performance.Workers < 0 {
 		return fmt.Errorf("performance.workers must be >= 0")
 	}
@@ -317,6 +352,7 @@ func (c *Config) ApplyEnv(getenv func(string) string) error {
 	str("LSDX_HYPERLINK", &c.Listing.Hyperlink)
 	str("LSDX_TIME_STYLE", &c.Listing.TimeStyle)
 	str("LSDX_META_COLOR", &c.Listing.MetaColor)
+	str("LSDX_PAGER", &c.Listing.Pager)
 	if v := getenv("LSDX_IGNORE"); v != "" {
 		c.Listing.Ignore = nil
 		for _, p := range strings.Split(v, ",") {

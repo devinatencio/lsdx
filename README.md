@@ -139,14 +139,14 @@ packaging:
 
 ```sh
 make package-rpm     # RPM: dist/*.rpm (needs rpmbuild, Linux)
-make package-deb     # DEB: ../lsdx_1.0.1_*.deb (needs dpkg-buildpackage)
+make package-deb     # DEB: ../lsdx_1.0.2_*.deb (needs dpkg-buildpackage)
 ```
 
 Or build both `.deb` and `.rpm` on any host (including macOS) with
 [nfpm](https://nfpm.goreleaser.com), no `rpmbuild`/`dpkg`/root required:
 
 ```sh
-make package-nfpm                 # dist/lsdx_1.0.1-1_amd64.deb + .x86_64.rpm
+make package-nfpm                 # dist/lsdx_1.0.2-1_amd64.deb + .x86_64.rpm
 make package-nfpm PKG_ARCH=arm64  # arm64
 make package-nfpm-all             # both architectures
 ```
@@ -229,7 +229,7 @@ lsdx theme use dracula        # make dracula the default (writes config)
 lsdx theme current            # show the effective theme and source
 lsdx --theme ./mytheme.yaml   # load a theme file
 lsdx themes --verbose         # every role color + contrast warnings
-lsdx -R --pager               # page a long recursive listing through $PAGER
+lsdx -R --pager=auto          # page a long recursive listing through $PAGER
 lsdx --watch ~/build          # re-list when the directory changes (Ctrl+C)
 lsdx --compare old/ new/      # diff two directory trees
 lsdx doctor                   # resolved terminal/theme/config facts

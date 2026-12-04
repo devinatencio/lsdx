@@ -17,6 +17,26 @@ func TestDefaultsAreValid(t *testing.T) {
 	if c.Theme != "tokyo-night" || c.Listing.Depth != 4 || c.Performance.MaxEntries == 0 || c.Heatmap.Top != 10 {
 		t.Fatalf("unexpected defaults: %+v", c)
 	}
+	if c.Listing.Pager != PagerNever {
+		t.Fatalf("default pager=%q want %q", c.Listing.Pager, PagerNever)
+	}
+}
+
+func TestParsePager(t *testing.T) {
+	for in, want := range map[string]string{
+		"":         PagerNever,
+		"never":    PagerNever,
+		"AUTO":     PagerAuto,
+		" always ": PagerAlways,
+	} {
+		got, err := ParsePager(in)
+		if err != nil || got != want {
+			t.Errorf("ParsePager(%q)=%q,%v want %q", in, got, err, want)
+		}
+	}
+	if _, err := ParsePager("sometimes"); err == nil {
+		t.Fatal("expected an error for an unknown pager mode")
+	}
 }
 
 func TestShippedTemplateParses(t *testing.T) {
@@ -31,6 +51,9 @@ func TestShippedTemplateParses(t *testing.T) {
 	}
 	if !strings.Contains(string(DefaultYAML()), "meta_color:") {
 		t.Fatal("default template should document listing.meta_color")
+	}
+	if !strings.Contains(string(DefaultYAML()), "pager:") {
+		t.Fatal("default template should document listing.pager")
 	}
 	def := Defaults()
 	if c.Theme != def.Theme || c.Listing.Depth != def.Listing.Depth || c.Performance.MaxEntries != def.Performance.MaxEntries {
@@ -132,6 +155,7 @@ func TestValidateErrors(t *testing.T) {
 		{"hyperlink", func(c *Config) { c.Listing.Hyperlink = "sometimes" }},
 		{"time_style", func(c *Config) { c.Listing.TimeStyle = "nope" }},
 		{"meta_color", func(c *Config) { c.Listing.MetaColor = "rainbow" }},
+		{"pager", func(c *Config) { c.Listing.Pager = "sometimes" }},
 	} {
 		c := Defaults()
 		tc.mut(&c)
@@ -164,6 +188,7 @@ func TestApplyEnv(t *testing.T) {
 		"LSDX_HYPERLINK":         "always",
 		"LSDX_TIME_STYLE":        "iso",
 		"LSDX_META_COLOR":        "text",
+		"LSDX_PAGER":             "auto",
 		"LSDX_INODE":             "true",
 		"LSDX_LINKS":             "true",
 		"LSDX_BLOCKS":            "true",
@@ -175,7 +200,7 @@ func TestApplyEnv(t *testing.T) {
 	}
 	if c.Theme != "cyberpunk" || !c.Quiet || !c.Listing.All || c.Listing.Sort != "time" || c.Listing.Depth != 6 || c.Performance.Workers != 2 || c.Performance.MaxEntries != 1000 || c.Git.Enabled || c.Heatmap.Top != 4 || !c.Heatmap.Allocated || !c.Listing.NumericOwner ||
 		!c.Listing.SizeColor || !c.Listing.Bars || c.Listing.LinkTargets || !c.Listing.GitIgnore || c.Listing.Only != "dirs" ||
-		c.Listing.Classify != "always" || c.Listing.Hyperlink != "always" || c.Listing.TimeStyle != "iso" || c.Listing.MetaColor != MetaColorText ||
+		c.Listing.Classify != "always" || c.Listing.Hyperlink != "always" || c.Listing.TimeStyle != "iso" || c.Listing.MetaColor != MetaColorText || c.Listing.Pager != PagerAuto ||
 		!c.Listing.Inode || !c.Listing.Links || !c.Listing.Blocks || !c.Listing.Total {
 		t.Fatalf("env not applied: %+v", c)
 	}

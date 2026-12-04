@@ -48,6 +48,7 @@ listing:
   hyperlink: auto
   time_style: default
   meta_color: theme
+  pager: never
   inode: false
   links: false
   blocks: false
@@ -92,6 +93,7 @@ heatmap:
 | `listing.hyperlink` | string | `auto` | OSC 8 links: `auto`, `always`, `never` |
 | `listing.time_style` | string | `default` | `default`, `iso`, `long-iso`, `full-iso`, `long`, `relative`, `+FORMAT` |
 | `listing.meta_color` | string | `theme` | long metadata: `theme` (role colors) or `text` (body-text color); `white`/`foreground` are aliases |
+| `listing.pager` | string | `never` | page long output: `never`, `auto` (TTY and taller than the screen), `always` |
 | `listing.inode` | bool | `false` | inode column; implies long |
 | `listing.links` | bool | `false` | link-count column; implies long |
 | `listing.blocks` | bool | `false` | allocated 512-byte blocks; implies long |
@@ -158,6 +160,7 @@ heatmap:
 | `LSDX_HYPERLINK` | `listing.hyperlink` / `--hyperlink` |
 | `LSDX_TIME_STYLE` | `listing.time_style` / `--time-style` |
 | `LSDX_META_COLOR` | `listing.meta_color` / `--meta-color` |
+| `LSDX_PAGER` | `listing.pager` / `--pager` (`--no-pager`) |
 | `LSDX_INODE` | `listing.inode` / `--inode` |
 | `LSDX_LINKS` | `listing.links` / `--links` |
 | `LSDX_BLOCKS` | `listing.blocks` / `--blocks` |
@@ -180,9 +183,10 @@ exit 2.
 not configuration.
 
 Some presentation features are command-line only for now and have no config
-key: `-R`/`--recursive`, `--watch`/`--watch-interval`, `--compare`, `--pager`,
+key: `-R`/`--recursive`, `--watch`/`--watch-interval`, `--compare`,
 `--ls-colors`, `--quoting-style`, `--block-size`/`-k`/`--si`, and `-u`/`-c`.
-`LS_COLORS` and `PAGER` are read from the environment, not the config file.
+`LS_COLORS` and the pager command (`PAGER`) are read from the environment;
+`LSDX_PAGER` sets the paging mode (`never`, `auto`, `always`).
 
 ## Project-local configs
 

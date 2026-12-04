@@ -88,6 +88,13 @@ listing:
   #           accepted aliases for text. Env: LSDX_META_COLOR.
   meta_color: theme
 
+  # Page long output through $PAGER: never, auto, always.
+  #   never  - write directly (default; ls-like, keeps terminal scrollback)
+  #   auto   - page on a TTY only when the listing is taller than the screen
+  #   always - page regardless of length
+  # Piped output is never paged. Env: LSDX_PAGER. Flags: --pager / --no-pager.
+  pager: never
+
   # Extra long-view columns. Each implies --long when enabled.
   inode: false
   links: false

@@ -1,3 +1,9 @@
+lsdx (1.0.2) unstable; urgency=medium
+
+  * Make paging opt-in; add listing.pager, LSDX_PAGER and --no-pager.
+
+ -- Devin Atencio <devin@users.noreply.github.com>  Fri, 04 Dec 2026 00:00:00 +0000
+
 lsdx (1.0.1) unstable; urgency=medium
 
   * Keep Nerd Font glyphs printable when paging through less or more.

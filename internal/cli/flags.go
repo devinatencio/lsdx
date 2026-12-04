@@ -140,6 +140,7 @@ type flagValues struct {
 	images   string
 	lsColors string
 	pager    string
+	noPager  bool
 	watch    bool
 
 	watchInterval time.Duration
@@ -213,7 +214,8 @@ func registerFlags(cmd *cobra.Command, f *flagValues) {
 	fs.StringVar(&f.color, "color", "auto", "color: auto, always, never")
 	fs.StringVar(&f.images, "images", "auto", "explorer images: auto (default), blocks, kitty")
 	fs.StringVar(&f.lsColors, "ls-colors", "auto", "use LS_COLORS for name colors: auto, always, never")
-	fs.StringVar(&f.pager, "pager", "auto", "page long output through $PAGER: auto, always, never")
+	fs.StringVar(&f.pager, "pager", "never", "page long output through $PAGER: never, auto, always")
+	fs.BoolVar(&f.noPager, "no-pager", false, "disable paging (same as --pager=never)")
 	fs.BoolVar(&f.watch, "watch", false, "re-list when the directory changes (Ctrl+C to stop)")
 	fs.DurationVar(&f.watchInterval, "watch-interval", time.Second, "poll interval for --watch")
 	fs.BoolVar(&f.compare, "compare", false, "compare two directory trees (requires two paths)")
@@ -416,6 +418,8 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 		return nil, usagef("--classify and --no-classify are mutually exclusive")
 	case f.noIcons && changed("icons"):
 		return nil, usagef("--no-icons and --icons are mutually exclusive")
+	case f.noPager && changed("pager"):
+		return nil, usagef("--no-pager and --pager are mutually exclusive")
 	case (f.inode || f.links || f.blocks || f.total) && (f.tree || f.visual || f.oneline || f.heatmap || f.json || interactive):
 		return nil, usagef("--inode, --links, --blocks and --total apply to long or smart views")
 	case f.find != "" && (interactive || f.tree || f.visual || f.heatmap || f.long || f.oneline || f.smart || f.git || f.mime || f.sizes || f.bars || f.sizeColor || f.inode || f.links || f.blocks || f.total):
@@ -702,7 +706,14 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 	if lsMode != theme.Never && env.LSColors != "" {
 		lsTable = lscolors.Parse(env.LSColors)
 	}
-	pagerMode, err := theme.ParseMode(f.pager)
+	pagerSpec := cfg.Listing.Pager
+	if changed("pager") {
+		pagerSpec = f.pager
+	}
+	if f.noPager {
+		pagerSpec = config.PagerNever
+	}
+	pagerMode, err := theme.ParseMode(pagerSpec)
 	if err != nil {
 		return nil, usagef("--pager: %v", err)
 	}

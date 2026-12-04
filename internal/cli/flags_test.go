@@ -66,6 +66,58 @@ func TestResolveDefaults(t *testing.T) {
 	}
 }
 
+func TestResolvePager(t *testing.T) {
+	// Default: never (ls-like), even on a TTY.
+	o, err := resolve(baseFlags(), changedSet(), config.Defaults(), ttyEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.pager != theme.Never {
+		t.Fatalf("default pager=%v want never", o.pager)
+	}
+
+	// Config can opt in to auto.
+	cfg := config.Defaults()
+	cfg.Listing.Pager = config.PagerAuto
+	o, err = resolve(baseFlags(), changedSet(), cfg, ttyEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.pager != theme.Auto {
+		t.Fatalf("config pager=%v want auto", o.pager)
+	}
+
+	// An explicit flag wins over the config.
+	f := baseFlags()
+	f.pager = config.PagerAlways
+	o, err = resolve(f, changedSet("pager"), cfg, ttyEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.pager != theme.Always {
+		t.Fatalf("flag pager=%v want always", o.pager)
+	}
+
+	// --no-pager forces never even when the config says auto.
+	f = baseFlags()
+	f.noPager = true
+	o, err = resolve(f, changedSet(), cfg, ttyEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.pager != theme.Never {
+		t.Fatalf("--no-pager pager=%v want never", o.pager)
+	}
+
+	// --no-pager and --pager are mutually exclusive.
+	f = baseFlags()
+	f.noPager = true
+	f.pager = config.PagerAlways
+	if _, err := resolve(f, changedSet("pager"), cfg, ttyEnv(), nil); err == nil {
+		t.Fatal("expected --no-pager/--pager conflict")
+	}
+}
+
 func TestResolveTree(t *testing.T) {
 	f := baseFlags()
 	f.tree = true
