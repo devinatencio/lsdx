@@ -685,7 +685,7 @@ func TestLongNumericOwner(t *testing.T) {
 	o := opts(t, 200)
 	o.NumericOwner = true
 	got := render(t, "long", flatSnap(), o)
-	if !strings.Contains(got, "1000") || !strings.Contains(got, "1000") {
+	if !strings.Contains(got, "1000") {
 		t.Fatalf("numeric ids missing:\n%s", got)
 	}
 	if strings.Contains(got, "dev") || strings.Contains(got, "staff") {

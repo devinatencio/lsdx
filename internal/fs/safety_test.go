@@ -20,34 +20,38 @@ func TestNoWriteSyscalls(t *testing.T) {
 		"Truncate": true, "Chdir": true,
 	}
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi os.FileInfo) bool {
-		return !strings.HasSuffix(fi.Name(), "_test.go")
-	}, 0)
+	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
 	}
 	checked := 0
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
-			checked++
-			ast.Inspect(file, func(n ast.Node) bool {
-				sel, ok := n.(*ast.SelectorExpr)
-				if !ok {
-					return true
-				}
-				x, ok := sel.X.(*ast.Ident)
-				if !ok || x.Name != "os" {
-					return true
-				}
-				if forbidden[sel.Sel.Name] {
-					t.Errorf("%s: forbidden read-only violation os.%s", fset.Position(sel.Pos()), sel.Sel.Name)
-				}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") ||
+			strings.HasSuffix(entry.Name(), "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, entry.Name(), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checked++
+		ast.Inspect(file, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
 				return true
-			})
-			for _, imp := range file.Imports {
-				if strings.Contains(imp.Path.Value, "os/exec") {
-					t.Errorf("%s: scanner must not execute programs", fset.Position(imp.Pos()))
-				}
+			}
+			x, ok := sel.X.(*ast.Ident)
+			if !ok || x.Name != "os" {
+				return true
+			}
+			if forbidden[sel.Sel.Name] {
+				t.Errorf("%s: forbidden read-only violation os.%s", fset.Position(sel.Pos()), sel.Sel.Name)
+			}
+			return true
+		})
+		for _, imp := range file.Imports {
+			if strings.Contains(imp.Path.Value, "os/exec") {
+				t.Errorf("%s: scanner must not execute programs", fset.Position(imp.Pos()))
 			}
 		}
 	}

@@ -244,5 +244,3 @@ func (m *Model) resize(w, h int) tea.Cmd {
 	m.ensureVisible()
 	return m.placePreviewCmd()
 }
-
-func (m *Model) treeRoot() string { return m.root.path }

@@ -133,23 +133,6 @@ const (
 	QuoteEscape
 )
 
-// parseQuotingStyle converts a command-line spelling to a QuotingStyle.
-func parseQuotingStyle(s string) (QuotingStyle, error) {
-	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "literal", "none":
-		return QuoteLiteral, nil
-	case "shell":
-		return QuoteShell, nil
-	case "shell-escape", "shell-escapes":
-		return QuoteShellEscape, nil
-	case "c":
-		return QuoteCEscape, nil
-	case "escape":
-		return QuoteEscape, nil
-	}
-	return QuoteLiteral, fmt.Errorf("unknown quoting style %q (want literal, shell, shell-escape, c, escape)", s)
-}
-
 var registry = map[string]Renderer{}
 
 // Register is called by layout files' init functions.

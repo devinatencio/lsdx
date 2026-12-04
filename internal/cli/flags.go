@@ -49,20 +49,6 @@ const (
 	TimeBirth
 )
 
-func parseTimeField(s string) (timeField, error) {
-	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "", "modification", "mtime", "modified":
-		return TimeMod, nil
-	case "access", "atime", "accessed":
-		return TimeAccess, nil
-	case "change", "ctime", "changed":
-		return TimeChange, nil
-	case "birth", "birthtime", "created":
-		return TimeBirth, nil
-	}
-	return TimeMod, fmt.Errorf("unknown time field %q (want modification, access, change, birth)", s)
-}
-
 // quotingStyle controls how filenames are rendered when they contain
 // special characters.
 type quotingStyle uint8
@@ -132,7 +118,6 @@ type flagValues struct {
 	timeStyle    string
 	metaColor    string
 	fullTime     bool
-	timeField    string
 	inode        bool
 	links        bool
 	blocks       bool
