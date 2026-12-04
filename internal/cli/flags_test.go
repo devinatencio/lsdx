@@ -1165,18 +1165,24 @@ func TestResolveFind(t *testing.T) {
 	}
 	f = baseFlags()
 	f.find = "cryptex"
-	f.findCloud = true
-	o, err = resolve(f, changedSet("find", "find-cloud"), config.Defaults(), pipeEnv(), nil)
+	f.includeCloud = true
+	o, err = resolve(f, changedSet("find", "include-cloud"), config.Defaults(), pipeEnv(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !o.findCloud {
-		t.Fatal("find cloud not applied")
+	if !o.includeCloud {
+		t.Fatal("include-cloud not applied")
 	}
+	// --include-cloud is valid outside find because it governs every recursive
+	// scan (heatmap, tree, visual, -R and compare).
 	f = baseFlags()
-	f.findCloud = true
-	if _, err := resolve(f, changedSet("find-cloud"), config.Defaults(), pipeEnv(), nil); err == nil || !IsUsage(err) {
-		t.Fatalf("--find-cloud alone: want usage error, got %v", err)
+	f.includeCloud = true
+	o, err = resolve(f, changedSet("include-cloud"), config.Defaults(), pipeEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !o.includeCloud {
+		t.Fatal("include-cloud alone not applied")
 	}
 
 	f = baseFlags()

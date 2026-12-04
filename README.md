@@ -211,7 +211,7 @@ lsdx / --find Cryptex.dmg     # long listing for the found file
 lsdx find Cryptex.dmg /       # the same search as a subcommand
 lsdx find bash --fast         # skip target/, .git, node_modules, caches
 lsdx find bash --include-cloud
-                              # also search iCloud/Dropbox/etc.
+                              # also search iCloud/CloudMounter/Dropbox
 lsdx / --find Cryptex.dmg --find-format path
                               # raw path for scripts
 lsdx ~/Code --find '*.dmg'    # glob search

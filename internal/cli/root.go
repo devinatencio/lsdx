@@ -124,7 +124,7 @@ Views
   --find-mode M  auto, exact, literal, glob, regex or fuzzy (default auto)
   --find-format F long listing, short name or raw path (default long)
   --find-fast    skip common VCS/build/cache directories
-  --find-cloud   include iCloud/cloud-sync directories
+  --include-cloud include iCloud/cloud-sync directories in recursive scans
   --find-limit N max matches (default unlimited)
   --allocated    with --heatmap, use allocated blocks instead of apparent size
   --top N        with --heatmap, rows kept in each ranking
@@ -311,6 +311,7 @@ func runListTo(ctx context.Context, o *runOptions, stdout io.Writer, errw io.Wri
 			Workers:    o.workers,
 			MaxEntries: o.maxEntries,
 			Sort:       o.sort,
+			SkipCloud:  !o.includeCloud,
 			Progress:   progress,
 		})
 		clearProgress()
@@ -431,6 +432,7 @@ func runCompare(cmd *cobra.Command, o *runOptions) error {
 			Workers:    o.workers,
 			MaxEntries: o.maxEntries,
 			Sort:       o.sort,
+			SkipCloud:  !o.includeCloud,
 		})
 		if err != nil {
 			return err

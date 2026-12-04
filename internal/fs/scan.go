@@ -98,6 +98,11 @@ type Options struct {
 	Ignore     []string // glob patterns: base name without a slash, root-relative with one
 	GitIgnore  bool     // read .gitignore files from the root and each traversed directory
 	Only       Only     // restrict flat listings to directories or files
+	// SkipCloud prunes known cloud-sync directories (iCloud Drive, file
+	// providers under ~/Library/CloudStorage, Dropbox, Google Drive and
+	// OneDrive) during recursive scans. An explicitly supplied cloud root is
+	// always scanned.
+	SkipCloud bool
 	// Rules supplies gitignore rules that were accumulated by a caller that
 	// scans directories piecemeal (the explorer). When set, GitIgnore is not
 	// consulted for this scan's root; RulePrefix locates the root inside the
@@ -161,13 +166,15 @@ func Scan(ctx context.Context, opts Options) (*entry.Snapshot, error) {
 	}
 
 	s := &scanner{
-		opts:       opts,
-		root:       root,
-		snap:       &entry.Snapshot{Root: abs},
-		limit:      opts.Depth,
-		gitIgnore:  opts.GitIgnore,
-		rulePrefix: opts.RulePrefix,
-		only:       opts.Only,
+		opts:        opts,
+		root:        root,
+		snap:        &entry.Snapshot{Root: abs},
+		limit:       opts.Depth,
+		gitIgnore:   opts.GitIgnore,
+		rulePrefix:  opts.RulePrefix,
+		only:        opts.Only,
+		skipCloud:   opts.SkipCloud,
+		rootIsCloud: opts.SkipCloud && IsCloudPath(abs),
 	}
 	if s.limit == 0 {
 		s.limit = maxTraversalDepth
@@ -198,15 +205,17 @@ func (s *scanner) markUnscanned(parent int32) {
 }
 
 type scanner struct {
-	opts       Options
-	root       *os.Root
-	snap       *entry.Snapshot
-	limit      int
-	gitIgnore  bool
-	rulePrefix string
-	only       Only
-	count      int
-	stopped    bool
+	opts        Options
+	root        *os.Root
+	snap        *entry.Snapshot
+	limit       int
+	gitIgnore   bool
+	rulePrefix  string
+	only        Only
+	skipCloud   bool
+	rootIsCloud bool
+	count       int
+	stopped     bool
 }
 
 func (s *scanner) scanDir(ctx context.Context, rel string, depth int, parent int32, inherited *ignore.Rules) error {
@@ -214,6 +223,10 @@ func (s *scanner) scanDir(ctx context.Context, rel string, depth int, parent int
 		return err
 	}
 	if s.stopped || depth > maxTraversalDepth {
+		return nil
+	}
+	if rel != "." && s.skipCloud && !s.rootIsCloud && IsCloudPath(s.abs(rel)) {
+		s.markUnscanned(parent)
 		return nil
 	}
 	if s.opts.OnDir != nil && !s.opts.OnDir(rel) {

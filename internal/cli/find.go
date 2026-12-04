@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -114,7 +113,7 @@ use --format path for scripting.`,
 	fs.BoolVar(&f.findRegexFlag, "regex", false, "shorthand for --mode regex")
 	fs.StringVar(&f.findFormat, "format", "long", "output: long, short, path")
 	fs.BoolVar(&f.findFast, "fast", false, "skip common VCS/build/cache directories")
-	fs.BoolVar(&f.findCloud, "include-cloud", false, "include iCloud/cloud-sync directories")
+	fs.BoolVar(&f.includeCloud, "include-cloud", false, "include iCloud/cloud-sync directories")
 	fs.IntVar(&f.findLimit, "limit", 0, "maximum matches (0 = unlimited)")
 	fs.BoolVar(&f.json, "json", false, "machine-readable JSON")
 	fs.StringVar(&f.theme, "theme", theme.Default, "color theme")
@@ -413,13 +412,7 @@ func runFind(cmd *cobra.Command, o *runOptions) error {
 		if o.findFast {
 			ignore = append(ignore, fastIgnore...)
 		}
-		rootIsCloud := isCloudDir(root)
 		onDir := func(rel string) bool {
-			if rel != "." && !o.findCloud && !rootIsCloud {
-				if isCloudDir(filepath.Join(root, filepath.FromSlash(rel))) {
-					return false
-				}
-			}
 			current = rel
 			return true
 		}
@@ -474,6 +467,7 @@ func runFind(cmd *cobra.Command, o *runOptions) error {
 			Sort:       entry.Sort{Key: entry.SortNone},
 			Ignore:     ignore,
 			GitIgnore:  o.gitIgnore,
+			SkipCloud:  !o.includeCloud,
 			Progress:   progress,
 			OnEntry:    onEntry,
 			OnDir:      onDir,
@@ -537,30 +531,6 @@ func globMatch(pattern, s string) bool {
 var fastIgnore = []string{
 	".git", ".hg", ".svn", "node_modules", "target", "dist", "build",
 	".venv", "venv", "__pycache__", ".cache", ".next", ".gradle",
-}
-
-// isCloudDir reports whether abs is a known cloud-sync directory. Directory
-// reads under iCloud Drive and file-provider mounts can block indefinitely
-// while the provider materializes metadata, and a blocked read cannot be
-// interrupted by Ctrl-C. Find skips these unless --include-cloud is passed or
-// the user explicitly searched inside one.
-func isCloudDir(abs string) bool {
-	p := filepath.ToSlash(abs)
-	for _, suffix := range []string{"/Library/Mobile Documents", "/Library/CloudStorage"} {
-		if strings.HasSuffix(p, suffix) || strings.Contains(p, suffix+"/") {
-			return true
-		}
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		h := filepath.ToSlash(home)
-		for _, name := range []string{"Dropbox", "Google Drive", "OneDrive"} {
-			root := h + "/" + name
-			if p == root || strings.HasPrefix(p, root+"/") {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 var findNeeds = entry.NeedSize | entry.NeedMode | entry.NeedMtime | entry.NeedOwner | entry.NeedLink

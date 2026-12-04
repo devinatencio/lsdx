@@ -1766,6 +1766,44 @@ func TestFindCloudSkip(t *testing.T) {
 	}
 }
 
+func TestRecursiveCloudSkip(t *testing.T) {
+	dir := t.TempDir()
+	cloud := filepath.Join(dir, "Library", "CloudStorage", "CloudMounter")
+	if err := os.MkdirAll(cloud, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(cloud, "big.bin"), strings.Repeat("x", 4096))
+	write(t, filepath.Join(dir, "local.txt"), "local")
+
+	// --heatmap includes hidden directories, so it reaches Library/ on its own.
+	r := run(t, dir, nil, "--heatmap", "--color=never", "--icons=never")
+	if r.code != 0 {
+		t.Fatalf("heatmap: code=%d err=%s", r.code, r.stderr)
+	}
+	if strings.Contains(r.stdout, "big.bin") {
+		t.Fatalf("heatmap entered the cloud directory:\n%s", r.stdout)
+	}
+	if !strings.Contains(r.stdout, "local.txt") {
+		t.Fatalf("heatmap lost the local file:\n%s", r.stdout)
+	}
+
+	// Tree only reaches the hidden Library/ with --all.
+	r = run(t, dir, nil, "-aT", "--depth", "5", "--color=never", "--icons=never")
+	if strings.Contains(r.stdout, "big.bin") {
+		t.Fatalf("tree entered the cloud directory:\n%s", r.stdout)
+	}
+	r = run(t, dir, nil, "-aT", "--depth", "5", "--include-cloud", "--color=never", "--icons=never")
+	if !strings.Contains(r.stdout, "big.bin") {
+		t.Fatalf("--include-cloud did not re-enable the cloud directory:\n%s", r.stdout)
+	}
+
+	// Naming the cloud directory as the root always scans it.
+	r = run(t, dir, nil, "-T", "--depth", "5", cloud, "--color=never", "--icons=never")
+	if !strings.Contains(r.stdout, "big.bin") {
+		t.Fatalf("explicit cloud root was pruned:\n%s", r.stdout)
+	}
+}
+
 func TestFindLongAlignment(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "a.txt"), "x")

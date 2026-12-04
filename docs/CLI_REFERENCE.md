@@ -28,7 +28,7 @@ argument order. A file argument is listed as a single entry.
 | `--find-mode <mode>` | `auto` | `auto`, `exact`, `literal`, `glob`, `regex`, `fuzzy` |
 | `--find-format <fmt>` | `long` | `long` listing (full path, never truncated), `short`, `path` |
 | `--find-fast` | off | skip common VCS/build/cache directories |
-| `--find-cloud` | off | include iCloud/cloud-sync directories (skipped by default) |
+| `--include-cloud` | off | include iCloud/CloudMounter/Dropbox/Google Drive/OneDrive paths in recursive scans |
 | `--find-limit <n>` | `0` | max matches; `0` = unlimited (full walk) |
 | `--interactive` | full-screen explorer | requires a TTY; own view |
 | `--choose` | interactive picker | implies `--interactive`; chosen paths go to stdout, UI to stderr |
@@ -198,13 +198,15 @@ lsdx / --find cryptex --depth 6 --ignore .git
   `--fast` (or `--find-fast` with the flag form) skips common VCS/build/cache
   directories: `.git`, `target`, `node_modules`, `dist`, `build`, `.venv`,
   `__pycache__`, `.cache` and friends.
-- Cloud-sync directories are skipped by default because macOS can block a
-  directory read while iCloud or a file provider materializes metadata, and a
-  blocked kernel read cannot be interrupted with Ctrl-C. This covers
-  `~/Library/Mobile Documents`, `~/Library/CloudStorage`, `~/Dropbox`,
-  `~/Google Drive` and `~/OneDrive`. Use `--include-cloud` (or
-  `--find-cloud` with the flag form) to search them; an explicitly supplied
-  cloud root is always searched.
+- Cloud-sync directories are skipped by default in every recursive view
+  (`--heatmap`, `--tree`, `--visual`, `-R`, `--find` and `--compare`) because
+  macOS can block a directory read while iCloud, CloudMounter or another file
+  provider materializes metadata, and a blocked kernel read cannot be
+  interrupted with Ctrl-C. This covers `~/Library/Mobile Documents`,
+  `~/Library/CloudStorage` (including CloudMounter), `~/Dropbox`,
+  `~/Google Drive` and `~/OneDrive`. Use `--include-cloud` to scan them;
+  `--find-cloud` remains as a hidden alias. An explicitly supplied cloud root
+  is always searched.
 - `--depth` limits the walk; otherwise it is unlimited. `--only=dirs|files`
   filters matches. On a TTY the progress line shows entries scanned, matches
   found, and the current directory; after a few seconds it adds a

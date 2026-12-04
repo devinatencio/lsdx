@@ -131,7 +131,7 @@ type flagValues struct {
 	findMode      string
 	findFormat    string
 	findFast      bool
-	findCloud     bool
+	includeCloud  bool
 	findRegexFlag bool
 
 	sort  string
@@ -237,7 +237,9 @@ func registerFlags(cmd *cobra.Command, f *flagValues) {
 	fs.StringVar(&f.findMode, "find-mode", "auto", "find matching: auto, exact, literal, glob, regex, fuzzy")
 	fs.StringVar(&f.findFormat, "find-format", "long", "find output: long, short, path")
 	fs.BoolVar(&f.findFast, "find-fast", false, "find: skip common VCS/build/cache directories")
-	fs.BoolVar(&f.findCloud, "find-cloud", false, "find: include iCloud/cloud-sync directories")
+	fs.BoolVar(&f.includeCloud, "include-cloud", false, "include iCloud/cloud-sync directories in recursive scans")
+	fs.BoolVar(&f.includeCloud, "find-cloud", false, "alias for --include-cloud")
+	_ = fs.MarkHidden("find-cloud")
 
 	cmd.PersistentFlags().StringVar(&f.configPath, "config", "", "config file (default: ~/.config/lsdx/config.yaml)")
 }
@@ -299,7 +301,7 @@ type runOptions struct {
 	findRE        *regexp.Regexp
 	findFormat    findFormat
 	findFast      bool
-	findCloud     bool
+	includeCloud  bool
 }
 
 func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env term.Env, targets []string) (*runOptions, error) {
@@ -498,9 +500,6 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 	}
 	if changed("find-fast") && f.find == "" {
 		return nil, usagef("--find-fast requires --find")
-	}
-	if changed("find-cloud") && f.find == "" {
-		return nil, usagef("--find-cloud requires --find")
 	}
 	findOutput, err := parseFindFormat(f.findFormat)
 	if err != nil {
@@ -869,7 +868,7 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 		findRE:        findRE,
 		findFormat:    findOutput,
 		findFast:      f.findFast,
-		findCloud:     f.findCloud,
+		includeCloud:  f.includeCloud,
 	}, nil
 }
 

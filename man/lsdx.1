@@ -64,6 +64,12 @@ Repeatable base-name or root-relative glob.
 .B \-\-git-ignore
 Honor .gitignore files from the listing root downward.
 .TP
+.B \-\-include-cloud
+Scan iCloud Drive, \fB~/Library/CloudStorage\fR (including CloudMounter),
+Dropbox, Google Drive and OneDrive. Recursive views skip these paths by
+default because provider reads can block; naming one as the root always
+scans it.
+.TP
 .B \-\-only all|dirs|files
 Flat-listing result filter.
 .SH PRESENTATION
@@ -151,7 +157,8 @@ Create or remove a user-level short command name in $XDG_BIN_HOME or
 Recursive search; same as \fB\-\-find\fR. Supports \fB\-\-mode\fR,
 \fB\-\-format\fR, \fB\-\-limit\fR, \fB\-\-fast\fR, \fB\-\-include-cloud\fR,
 \fB\-\-ignore\fR, \fB\-\-git-ignore\fR, \fB\-\-only\fR and \fB\-\-depth\fR.
-Cloud-sync directories are skipped by default.
+Cloud-sync directories are skipped by default; \fB\-\-include-cloud\fR opts
+back in.
 .TP
 .B completion shell
 Generate shell completion.
