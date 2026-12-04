@@ -1,3 +1,9 @@
+lsdx (1.0.1) unstable; urgency=medium
+
+  * Keep Nerd Font glyphs printable when paging through less or more.
+
+ -- Devin Atencio <devin@users.noreply.github.com>  Fri, 04 Dec 2026 00:00:00 +0000
+
 lsdx (1.0.0) unstable; urgency=medium
 
   * First stable release.

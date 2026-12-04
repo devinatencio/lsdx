@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/devinatencio/lsdx/internal/theme"
+	"github.com/devinatencio/lsdx/internal/version"
 )
 
 var binPath string
@@ -1400,7 +1401,7 @@ func TestAliasCommandAndArgv0(t *testing.T) {
 	if err != nil {
 		t.Fatalf("alias --version: %v", err)
 	}
-	if !strings.HasPrefix(string(out), "lsx 1.0.0") {
+	if !strings.HasPrefix(string(out), "lsx "+version.Version) {
 		t.Fatalf("alias version=%q", out)
 	}
 	help, err := exec.Command(link, "--help").CombinedOutput()
