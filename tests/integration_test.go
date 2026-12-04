@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/devinatencio/lsdx/internal/theme"
 )
 
 var binPath string
@@ -1029,7 +1031,7 @@ func TestThemesJSONCommand(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil {
 		t.Fatalf("themes json: %v\n%s", err, r.stdout)
 	}
-	if doc.SchemaVersion != 1 || doc.Default != "tokyo-night" || doc.Active != "tokyo-night" || len(doc.Themes) != 8 {
+	if doc.SchemaVersion != 1 || doc.Default != "tokyo-night" || doc.Active != "tokyo-night" || len(doc.Themes) != len(theme.All()) {
 		t.Fatalf("doc=%+v", doc)
 	}
 	if doc.Themes[0].ID != "tokyo-night" || !doc.Themes[0].Default || doc.Themes[0].Roles["file"] == "" {
