@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/devinatencio/lsdx/internal/entry"
+	"github.com/devinatencio/lsdx/internal/filetype"
 	"github.com/devinatencio/lsdx/internal/theme"
 )
 
@@ -31,6 +32,7 @@ type imageLoadedMsg struct {
 	path  string
 	img   image.Image
 	err   error
+	pdf   bool
 }
 
 const previewMaxLines = 5000
@@ -46,6 +48,22 @@ func (m *Model) syncPreview() tea.Cmd {
 	}
 	if m.preview.requested && m.preview.path == n.path {
 		return nil
+	}
+	if filetype.CategoryOf(n.e.Name) == filetype.PDF {
+		if img, ok := m.images[n.path]; ok {
+			m.previewToken++
+			m.preview = previewState{path: n.path, requested: true, img: img}
+			return m.placePreviewCmd()
+		}
+		m.previewToken++
+		m.preview = previewState{
+			path: n.path, requested: true,
+			note: "PDF · press p to preview the first page",
+		}
+		if m.style.Profile() != theme.TrueColor {
+			m.preview.note = "PDF preview needs a truecolor terminal"
+		}
+		return m.deletePlacementCmd()
 	}
 	if isImageName(n.e.Name) {
 		if img, ok := m.images[n.path]; ok {
@@ -95,6 +113,36 @@ func (m *Model) startImagePreview(n *node) tea.Cmd {
 	return batchCmds(del, cmd)
 }
 
+// requestPDFPreview renders page one on demand. PDFs are not parsed while
+// scrolling: an external renderer is only started when the user asks for it.
+func (m *Model) requestPDFPreview() tea.Cmd {
+	n := m.current()
+	if n == nil || filetype.CategoryOf(n.e.Name) != filetype.PDF {
+		return nil
+	}
+	if m.style.Profile() != theme.TrueColor {
+		m.preview.note = "PDF preview needs a truecolor terminal"
+		return nil
+	}
+	if m.preview.path == n.path && (m.preview.loading || m.preview.img != nil) {
+		return nil
+	}
+	return m.startPDFPreview(n)
+}
+
+func (m *Model) startPDFPreview(n *node) tea.Cmd {
+	del := m.deletePlacementCmd()
+	m.previewToken++
+	token := m.previewToken
+	m.preview = previewState{path: n.path, loading: true, token: token, requested: true}
+	root, path := m.root.path, n.path
+	cmd := func() tea.Msg {
+		img, err := loadPDFPreview(root, path)
+		return imageLoadedMsg{token: token, path: path, img: img, err: err, pdf: true}
+	}
+	return batchCmds(del, cmd)
+}
+
 func (m *Model) clearPreview() tea.Cmd {
 	del := m.deletePlacementCmd()
 	if m.preview.path != "" || m.preview.requested {
@@ -125,6 +173,10 @@ func (m *Model) onImageLoaded(msg imageLoadedMsg) tea.Cmd {
 	}
 	m.preview.loading = false
 	if msg.err != nil {
+		if msg.pdf {
+			m.preview.note = "PDF preview unavailable: " + msg.err.Error()
+			return nil
+		}
 		// PNG/JPEG/GIF are built in; anything else (SVG, WebP, corrupt files)
 		// falls back to the text preview.
 		if n := m.nodes[msg.path]; n != nil {
@@ -141,10 +193,10 @@ func (m *Model) onImageLoaded(msg imageLoadedMsg) tea.Cmd {
 }
 
 // cacheImage keeps the last few decoded images so moving through a folder of
-// screenshots does not re-decode on every visit. 512px thumbnails make this a
-// few megabytes at most.
+// screenshots does not re-decode on every visit. 1024px thumbnails are about
+// 4 MiB each, so six entries cap the cache at ~24 MiB.
 func (m *Model) cacheImage(path string, img image.Image) {
-	const limit = 8
+	const limit = 6
 	if _, ok := m.images[path]; !ok {
 		m.imageOrder = append(m.imageOrder, path)
 	}

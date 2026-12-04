@@ -31,7 +31,7 @@ expand and collapse, "/" fuzzy-filters loaded nodes and "ctrl+f" finds across
 the whole tree. "H" toggles hidden entries, "f" cycles the type filter, "s"
 cycles sort, space selects and "y" copies paths via OSC 52. Image previews use
 the kitty graphics protocol when the terminal supports it and fall back to
-truecolor blocks.
+truecolor blocks; "p" renders the first page of a PDF on demand.
 
 With --choose the UI is drawn on stderr and the accepted paths are printed to
 stdout, so "cd \"$(lsdx explore --choose)\"" works.

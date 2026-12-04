@@ -61,11 +61,14 @@ The explorer is its own command (`lsdx explore [path]`) and keyboard-first:
 | `ctrl+f` | find across the whole tree |
 | `f` / `H` | cycle type filter (find/filter) / toggle hidden |
 | `s` | cycle sort: name, size, time, type |
+| `p` | preview the first page of a PDF |
 | `[` / `]` | scroll the preview |
 | `?`, `q` | help, quit |
 
-Images are previews too:
+Images and PDFs are previews too:
 
+- PNG, JPEG and GIF decode natively; HEIC, WebP, TIFF, SVG and RAW fall back
+  to `sips` on macOS or ImageMagick on Linux.
 - `--images=auto` (default) picks the kitty graphics protocol for kitty,
   WezTerm, Ghostty, Warp, Konsole ≥22.04 and iTerm2 ≥3.5, otherwise blocks.
 - `--images=kitty` transmits the actual raster and places it under the preview
@@ -73,6 +76,9 @@ Images are previews too:
 - `--images=blocks` draws truecolor half-blocks; works in every truecolor
   terminal and over SSH. Inside tmux, kitty needs `allow-passthrough`;
   otherwise use blocks.
+- PDFs show a note until you press `p`. The first page is then rendered by
+  `sips`/`qlmanage` on macOS or `pdftoppm` on Linux. Nothing parses the PDF
+  inside `lsdx`, and the renderer runs with a timeout.
 
 ## Status
 
@@ -308,8 +314,9 @@ Themes: [docs/THEMES.md](docs/THEMES.md) · [example](docs/example-theme.yaml).
   built; a 100k-entry listing does not build a 100k-line string in memory.
 - **The explorer is a view, not a second tool.** It reuses the scanner, theme,
   icons, text metrics and preview sandbox: a lazy tree loaded per directory,
-  async loads with generation tokens, fuzzy filtering over loaded nodes, and a
-  32 KiB text / 24 MP image preview read through `os.Root`. `ctrl+f` adds a
+  async loads with generation tokens, fuzzy filtering over loaded nodes, and
+  32 KiB text / 24 MP image previews read through `os.Root`. PDFs render page
+  one on demand through an external tool, never in-process. `ctrl+f` adds a
   one-shot recursive walk through the same scanner, so ignore rules, the entry
   cap and cancellation apply; matching then happens in memory per keystroke.
   `H` rescans with hidden entries, `f` filters results by kind, and `--choose`

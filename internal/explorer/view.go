@@ -569,6 +569,7 @@ func (m *Model) helpLines(h, w int) []string {
 		{"f / H", "cycle type filter / toggle hidden"},
 		{"/", "fuzzy filter loaded nodes"},
 		{"s", "cycle sort: name, size, time, type"},
+		{"p", "preview PDF first page"},
 		{"[ / ]", "scroll preview"},
 		{"r", "reload directory"},
 		{"?", "toggle this help"},

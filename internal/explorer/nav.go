@@ -108,6 +108,8 @@ func (m *Model) handleKey(k key) tea.Cmd {
 		}
 	case "s":
 		return m.cycleSort()
+	case "p":
+		return m.requestPDFPreview()
 	case "?":
 		m.help = true
 	case "r":

@@ -479,6 +479,7 @@ screen.
 | `ctrl+f` | find across the whole tree; `enter` keeps results |
 | `f` / `H` | cycle type filter (find/filter results) / toggle hidden entries |
 | `s` | cycle sort: name, size (largest first), time (newest first), type |
+| `p` | preview the first page of a PDF |
 | `[` / `]` | scroll the preview |
 | `r` | reload the current directory |
 | `?` | help overlay |
@@ -506,7 +507,9 @@ carry a tree generation and per-node token, so a slow load cannot overwrite a
 newer directory. The preview pane appears at ≥96 columns and shows metadata
 plus content:
 
-- PNG, JPEG and GIF are decoded (≤24 megapixels, ≤32 MiB).
+- PNG, JPEG and GIF decode natively (≤24 megapixels, ≤32 MiB); HEIC, WebP,
+  AVIF, TIFF, SVG and RAW are converted to PNG by `sips` on macOS or
+  ImageMagick on Linux when available.
 - `--images=auto` (default) uses kitty graphics when the terminal is known to
   support it (kitty, WezTerm, Ghostty, Warp, Konsole ≥22.04, iTerm2 ≥3.5) and
   falls back to blocks otherwise.
@@ -518,13 +521,20 @@ plus content:
   `allow-passthrough`.
 - Forcing `--images=kitty` on a terminal without the protocol shows blank
   preview cells; `blocks` is the portable choice.
-- Other image formats (SVG, WebP, AVIF, …) fall back to the text preview.
+- PDFs are not parsed while scrolling. They show `press p` and render page one
+  on demand with `sips`/`qlmanage` (macOS) or `pdftoppm`/`mutool` (Linux), in a
+  separate process with a 4-second timeout, a 48 MiB input cap and a private
+  temp copy. External image converters use the same caps and timeout. These
+  renderers are not sandboxed, so treat preview as a bounded system tool, not a
+  security boundary.
 - On a non-truecolor terminal, images show a note instead of cells.
 - Text previews are capped at 32 KiB; binary files are refused; symlink escapes
   are blocked by `os.Root`; ESC/OSC/C0/C1/bidi controls are sanitised.
 
-Decoded images are cached (last 8 thumbnails) so moving through a folder does
-not re-decode every visit. `--all`, `--sort`, `--theme`, `--icons` and
+Decoded images are cached (last 6 thumbnails, 1024px max) so moving through a
+folder does not re-decode every visit. Downsampling averages source pixels
+instead of point-sampling, which keeps screenshots and line art from shimmering.
+`--all`, `--sort`, `--theme`, `--icons` and
 `--color` apply; other view flags are rejected.
 
 ## Git integration

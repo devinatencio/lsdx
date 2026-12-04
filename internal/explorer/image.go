@@ -1,12 +1,14 @@
 package explorer
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -19,17 +21,40 @@ import (
 const (
 	imageMaxBytes  = 32 << 20 // refuse files larger than 32 MiB
 	imageMaxPixels = 24_000_000
-	imageMaxDim    = 512 // downsample before storing in the model
+	imageMaxDim    = 1024 // downsample before storing in the model
 )
 
 func isImageName(name string) bool {
 	return filetype.CategoryOf(name) == filetype.Image
 }
 
-// loadImagePreview decodes an image through the explorer's os.Root, enforces
-// size limits, and downsamples it so the model never holds a full-resolution
-// photo in memory.
+// imageDecodeError marks a format the standard library could not decode, so
+// loadImagePreview may try a system converter. Size and containment failures
+// are ordinary errors and never trigger an external process.
+type imageDecodeError struct{ err error }
+
+func (e *imageDecodeError) Error() string { return e.err.Error() }
+func (e *imageDecodeError) Unwrap() error { return e.err }
+
+// loadImagePreview decodes an image through the explorer's os.Root and
+// downsamples it. Formats the standard library cannot handle (HEIC, WebP,
+// TIFF, SVG, RAW) fall back to a system converter.
 func loadImagePreview(rootPath, path string) (image.Image, error) {
+	img, err := loadNativeImagePreview(rootPath, path)
+	if err == nil {
+		return img, nil
+	}
+	var decodeErr *imageDecodeError
+	if !errors.As(err, &decodeErr) {
+		return nil, err
+	}
+	if external, xerr := loadExternalImagePreview(rootPath, path); xerr == nil {
+		return external, nil
+	}
+	return nil, err
+}
+
+func loadNativeImagePreview(rootPath, path string) (image.Image, error) {
 	rel, err := filepath.Rel(rootPath, path)
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 		return nil, fmt.Errorf("outside the explorer root")
@@ -53,12 +78,31 @@ func loadImagePreview(rootPath, path string) (image.Image, error) {
 	if !fi.Mode().IsRegular() {
 		return nil, fmt.Errorf("not a regular file")
 	}
-	if fi.Size() > imageMaxBytes {
-		return nil, fmt.Errorf("image too large (%s)", humanBytes(fi.Size()))
+	return decodeImageReader(f, fi.Size())
+}
+
+// decodePreviewImage opens a renderer-produced file (always inside a private
+// temp directory) with the same size and pixel limits as native images.
+func decodePreviewImage(path string) (image.Image, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	return decodeImageReader(f, fi.Size())
+}
+
+func decodeImageReader(f io.ReadSeeker, size int64) (image.Image, error) {
+	if size > imageMaxBytes {
+		return nil, fmt.Errorf("image too large (%s)", humanBytes(size))
 	}
 	cfg, _, err := image.DecodeConfig(f)
 	if err != nil {
-		return nil, err
+		return nil, &imageDecodeError{err}
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 {
 		return nil, fmt.Errorf("invalid image dimensions")
@@ -71,7 +115,7 @@ func loadImagePreview(rootPath, path string) (image.Image, error) {
 	}
 	img, _, err := image.Decode(f)
 	if err != nil {
-		return nil, err
+		return nil, &imageDecodeError{err}
 	}
 	return downsample(img, imageMaxDim), nil
 }
@@ -89,9 +133,10 @@ func humanBytes(n int64) string {
 	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
 }
 
-// downsample keeps the model's copy small (<= imageMaxDim on the long side)
-// with center sampling. It is only used for previews, so aliasing is
-// acceptable and the work is bounded by the output size, not the input.
+// downsample keeps the model's copy small (<= imageMaxDim on the long side).
+// Each destination pixel averages a small grid inside its source rectangle,
+// which removes the jagged edges that center sampling produced on screenshots
+// and line art. The work is bounded by the destination size, not the input.
 func downsample(src image.Image, maxDim int) *image.RGBA {
 	b := src.Bounds()
 	sw, sh := b.Dx(), b.Dy()
@@ -102,15 +147,74 @@ func downsample(src image.Image, maxDim int) *image.RGBA {
 	if sw > maxDim || sh > maxDim {
 		scale = math.Min(float64(maxDim)/float64(sw), float64(maxDim)/float64(sh))
 	}
-	dw := max(1, int(math.Round(float64(sw)*scale)))
-	dh := max(1, int(math.Round(float64(sh)*scale)))
+	return resizeImage(src, max(1, int(math.Round(float64(sw)*scale))), max(1, int(math.Round(float64(sh)*scale))))
+}
+
+// resizeImage is the shared area-average scaler. Each destination pixel
+// samples a small grid inside its source rectangle, which removes the jagged
+// edges that point sampling produced on screenshots and line art. The work is
+// bounded by the destination size, not the input.
+func resizeImage(src image.Image, dw, dh int) *image.RGBA {
+	b := src.Bounds()
+	sw, sh := b.Dx(), b.Dy()
+	if sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0 {
+		return image.NewRGBA(image.Rect(0, 0, 1, 1))
+	}
 	dst := image.NewRGBA(image.Rect(0, 0, dw, dh))
+
+	if dw == sw && dh == sh {
+		for y := 0; y < dh; y++ {
+			for x := 0; x < dw; x++ {
+				r, g, bl, _ := src.At(b.Min.X+x, b.Min.Y+y).RGBA()
+				dst.SetRGBA(x, y, color.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(bl >> 8), A: 255})
+			}
+		}
+		return dst
+	}
+
+	const maxSamples = 4
 	for y := 0; y < dh; y++ {
-		sy := b.Min.Y + min(sh-1, int((float64(y)+0.5)/scale))
+		y0 := b.Min.Y + y*sh/dh
+		y1 := b.Min.Y + (y+1)*sh/dh
+		if y1 <= y0 {
+			y1 = y0 + 1
+		}
+		if y1 > b.Max.Y {
+			y1 = b.Max.Y
+		}
+		ys := min(maxSamples, y1-y0)
 		for x := 0; x < dw; x++ {
-			sx := b.Min.X + min(sw-1, int((float64(x)+0.5)/scale))
-			r, g, bl, _ := src.At(sx, sy).RGBA()
-			dst.SetRGBA(x, y, color.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(bl >> 8), A: 255})
+			x0 := b.Min.X + x*sw/dw
+			x1 := b.Min.X + (x+1)*sw/dw
+			if x1 <= x0 {
+				x1 = x0 + 1
+			}
+			if x1 > b.Max.X {
+				x1 = b.Max.X
+			}
+			xs := min(maxSamples, x1-x0)
+
+			var r, g, bl, n uint64
+			for sy := 0; sy < ys; sy++ {
+				py := y0 + ((2*sy+1)*(y1-y0))/(2*ys)
+				for sx := 0; sx < xs; sx++ {
+					px := x0 + ((2*sx+1)*(x1-x0))/(2*xs)
+					cr, cg, cb, _ := src.At(px, py).RGBA()
+					r += uint64(cr)
+					g += uint64(cg)
+					bl += uint64(cb)
+					n++
+				}
+			}
+			if n == 0 {
+				n = 1
+			}
+			dst.SetRGBA(x, y, color.RGBA{
+				R: uint8((r / n) >> 8),
+				G: uint8((g / n) >> 8),
+				B: uint8((bl / n) >> 8),
+				A: 255,
+			})
 		}
 	}
 	return dst
@@ -132,6 +236,7 @@ func renderImageLines(img image.Image, width, rows int, profile theme.Profile) [
 	fit := fitImage(img, width, rows)
 	dw, dh := fit.cols, fit.rows
 	topPad, leftPad := fit.top, fit.left
+	scaled := resizeImage(img, dw, dh*2)
 
 	blank := strings.Repeat(" ", width)
 	out := make([]string, rows)
@@ -143,12 +248,11 @@ func renderImageLines(img image.Image, width, rows int, profile theme.Profile) [
 		var bld strings.Builder
 		bld.Grow(width*24 + 32)
 		bld.WriteString(strings.Repeat(" ", leftPad))
-		yTop := min(sh-1, cy*2*sh/(dh*2))
-		yBot := min(sh-1, (cy*2+1)*sh/(dh*2))
+		yTop := cy * 2
+		yBot := min(dh*2-1, yTop+1)
 		for cx := 0; cx < dw; cx++ {
-			sx := min(sw-1, cx*sw/dw)
-			tr, tg, tb := rgbAt(img, b.Min.X+sx, b.Min.Y+yTop)
-			br, bg, bb := rgbAt(img, b.Min.X+sx, b.Min.Y+yBot)
+			tr, tg, tb := rgbAt(scaled, cx, yTop)
+			br, bg, bb := rgbAt(scaled, cx, yBot)
 			fmt.Fprintf(&bld, "\x1b[38;2;%d;%d;%d;48;2;%d;%d;%dm▀", tr, tg, tb, br, bg, bb)
 		}
 		bld.WriteString("\x1b[0m")
