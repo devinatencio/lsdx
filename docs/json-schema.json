@@ -119,7 +119,7 @@
       "required": ["schema_version", "mode", "query", "roots", "matches"],
       "properties": {
         "schema_version": { "const": 1 },
-        "mode": { "type": "string", "enum": ["auto", "exact", "glob", "substring", "fuzzy"] },
+        "mode": { "type": "string", "enum": ["auto", "exact", "literal", "glob", "regex", "fuzzy"] },
         "query": { "type": "string" },
         "roots": { "type": "array", "items": { "type": "string" } },
         "truncated": { "type": "boolean", "description": "The match limit was reached." },

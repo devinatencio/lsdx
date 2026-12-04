@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devinatencio/lsdx/internal/theme"
 	"github.com/devinatencio/lsdx/internal/version"
@@ -202,6 +203,82 @@ func TestTreeDepth(t *testing.T) {
 	}
 }
 
+func TestShortTreeFlag(t *testing.T) {
+	dir := fixture(t)
+	r := run(t, dir, nil, "-T", "--depth", "2", "--color=never", "--icons=never")
+	if r.code != 0 {
+		t.Fatalf("-T: code=%d err=%s", r.code, r.stderr)
+	}
+	if !strings.Contains(r.stdout, "├──") || !strings.Contains(r.stdout, "inner.md") {
+		t.Fatalf("-T did not render a tree:\n%s", r.stdout)
+	}
+	if strings.Contains(r.stdout, "leaf.txt") {
+		t.Fatalf("-T --depth 2 leaked depth 3:\n%s", r.stdout)
+	}
+}
+
+func TestShortSortFlags(t *testing.T) {
+	dir := t.TempDir()
+	writeSized(t, filepath.Join(dir, "small.txt"), 10)
+	writeSized(t, filepath.Join(dir, "medium.txt"), 100)
+	writeSized(t, filepath.Join(dir, "large.txt"), 1000)
+	writeSized(t, filepath.Join(dir, ".hidden"), 5)
+
+	// Make time order the opposite of size order so -S and -t cannot pass
+	// each other's test by accident.
+	base := time.Now().Add(-2 * time.Hour)
+	for name, at := range map[string]time.Time{
+		"small.txt":  base.Add(20 * time.Minute),
+		"medium.txt": base.Add(10 * time.Minute),
+		"large.txt":  base,
+		".hidden":    base,
+	} {
+		if err := os.Chtimes(filepath.Join(dir, name), at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	order := func(out string, names ...string) bool {
+		last := -1
+		for _, name := range names {
+			i := strings.Index(out, name)
+			if i < 0 || i <= last {
+				return false
+			}
+			last = i
+		}
+		return true
+	}
+
+	r := run(t, dir, nil, "-alS", "--color=never", "--icons=never")
+	if r.code != 0 {
+		t.Fatalf("-alS: code=%d err=%s", r.code, r.stderr)
+	}
+	if !strings.Contains(r.stdout, ".hidden") {
+		t.Fatalf("-alS did not include hidden entries:\n%s", r.stdout)
+	}
+	if !order(r.stdout, "large.txt", "medium.txt", "small.txt", ".hidden") {
+		t.Fatalf("-alS is not largest-first:\n%s", r.stdout)
+	}
+
+	r = run(t, dir, nil, "-alt", "--color=never", "--icons=never")
+	if r.code != 0 {
+		t.Fatalf("-alt: code=%d err=%s", r.code, r.stderr)
+	}
+	if !order(r.stdout, "small.txt", "medium.txt", "large.txt") {
+		t.Fatalf("-alt is not newest-first:\n%s", r.stdout)
+	}
+
+	// -r flips the ls-style descending order.
+	r = run(t, dir, nil, "-alSr", "--color=never", "--icons=never")
+	if r.code != 0 {
+		t.Fatalf("-alSr: code=%d err=%s", r.code, r.stderr)
+	}
+	if !order(r.stdout, ".hidden", "small.txt", "medium.txt", "large.txt") {
+		t.Fatalf("-alSr is not smallest-first:\n%s", r.stdout)
+	}
+}
+
 func TestExitCodes(t *testing.T) {
 	dir := t.TempDir()
 	for _, tc := range []struct {
@@ -211,8 +288,11 @@ func TestExitCodes(t *testing.T) {
 	}{
 		{"missing path", []string{"definitely-not-here"}, 1},
 		{"bad sort", []string{"--sort", "colour"}, 2},
+		{"sort size+time", []string{"-S", "-t"}, 2},
+		{"sort shortcut and --sort", []string{"-S", "--sort", "name"}, 2},
 		{"depth without tree", []string{"--depth", "2"}, 2},
 		{"interactive conflict", []string{"--interactive", "--tree"}, 2},
+		{"tree short conflict", []string{"-T", "-1"}, 2},
 		{"images alone", []string{"--images", "kitty"}, 2},
 		{"images invalid", []string{"--interactive", "--images", "sixel"}, 2},
 		{"conflicting views", []string{"--heatmap", "--git"}, 2},
@@ -1171,27 +1251,39 @@ func TestFindCommand(t *testing.T) {
 	write(t, filepath.Join(dir, "a", "b", "target.dmg.cryptex_info"), "meta")
 	write(t, filepath.Join(dir, ".hidden", "secret.dmg"), "dmg")
 	write(t, filepath.Join(dir, "a", "other.txt"), "txt")
+	write(t, filepath.Join(dir, "a", "b", "archive.tar.gz"), "gz")
+	write(t, filepath.Join(dir, "a", "b", "archive.tar.gz.sig"), "sig")
+	write(t, filepath.Join(dir, "a", "b", "archive.zip"), "zip")
 
-	// A filename-like query (contains a dot) defaults to an exact basename, so
-	// related files do not clutter the result.
+	// A bare query is literal: it matches the base name and related names that
+	// contain it, unlike --find-mode=exact.
 	r := run(t, dir, nil, "--find", "target.dmg")
+	if r.code != 0 {
+		t.Fatalf("literal find: code=%d err=%s", r.code, r.stderr)
+	}
+	if got := strings.Count(strings.TrimSpace(r.stdout), "\n") + 1; got != 2 || !strings.Contains(r.stdout, "a/b/target.dmg") || !strings.Contains(r.stdout, "target.dmg.cryptex_info") {
+		t.Fatalf("literal find should return both related paths:\n%s", r.stdout)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(r.stdout), "-") {
+		t.Fatalf("default find should be a long listing:\n%s", r.stdout)
+	}
+
+	// Exact mode keeps the old, strict behavior.
+	r = run(t, dir, nil, "--find", "target.dmg", "--find-mode", "exact")
 	if r.code != 0 {
 		t.Fatalf("exact find: code=%d err=%s", r.code, r.stderr)
 	}
 	if got := strings.Count(strings.TrimSpace(r.stdout), "\n") + 1; got != 1 || !strings.Contains(r.stdout, "a/b/target.dmg") {
 		t.Fatalf("exact find should return one path:\n%s", r.stdout)
 	}
-	if !strings.HasPrefix(strings.TrimSpace(r.stdout), "-") {
-		t.Fatalf("default find should be a long listing:\n%s", r.stdout)
-	}
 
-	r = run(t, dir, nil, "--find", "target.dmg", "--find-format", "path")
+	r = run(t, dir, nil, "--find", "target.dmg", "--find-mode", "exact", "--find-format", "path")
 	gotPath := strings.TrimSpace(r.stdout)
 	if !filepath.IsAbs(gotPath) || !strings.HasSuffix(gotPath, filepath.Join("a", "b", "target.dmg")) {
 		t.Fatalf("path format=%q", gotPath)
 	}
 
-	r = run(t, dir, nil, "--find", "target.dmg", "--find-format", "short")
+	r = run(t, dir, nil, "--find", "target.dmg", "--find-mode", "exact", "--find-format", "short")
 	if got := strings.TrimSpace(r.stdout); !strings.HasSuffix(got, filepath.Join("a", "b", "target.dmg")) {
 		t.Fatalf("short format (piped)=%q", got)
 	}
@@ -1210,13 +1302,48 @@ func TestFindCommand(t *testing.T) {
 		t.Fatalf("fuzzy find missing related files:\n%s", r.stdout)
 	}
 
-	// Partial matching is opt-in; auto is exact.
-	r = run(t, dir, nil, "--find", "target", "--find-mode", "substring")
+	// Auto is literal, so a partial word matches without an extra mode.
+	r = run(t, dir, nil, "--find", "target")
 	if r.code != 0 {
 		t.Fatalf("find: code=%d err=%s", r.code, r.stderr)
 	}
-	if !strings.Contains(r.stdout, "a/b/target.dmg") || strings.Contains(r.stdout, "other.txt") {
-		t.Fatalf("substring find: %q", r.stdout)
+	if !strings.Contains(r.stdout, "a/b/target.dmg") || !strings.Contains(r.stdout, "target.dmg.cryptex_info") || strings.Contains(r.stdout, "other.txt") {
+		t.Fatalf("literal find: %q", r.stdout)
+	}
+
+	// --mode literal bypasses glob metacharacters.
+	write(t, filepath.Join(dir, "a", "b", "weird[1].txt"), "x")
+	r = run(t, dir, nil, "--find", "weird[1].txt", "--find-mode", "literal")
+	if !strings.Contains(r.stdout, "weird[1].txt") {
+		t.Fatalf("literal mode did not match brackets:\n%s", r.stdout)
+	}
+
+	// A suffix-looking query is literal by default: no *.tar.gz needed.
+	r = run(t, dir, nil, "--find", "tar.gz")
+	if got := strings.Count(strings.TrimSpace(r.stdout), "\n") + 1; got != 2 || !strings.Contains(r.stdout, "archive.tar.gz") || !strings.Contains(r.stdout, "archive.tar.gz.sig") {
+		t.Fatalf("literal tar.gz find:\n%s", r.stdout)
+	}
+	r = run(t, dir, nil, "--find", "*.tar.gz")
+	if got := strings.Count(strings.TrimSpace(r.stdout), "\n") + 1; got != 1 || !strings.Contains(r.stdout, "archive.tar.gz") {
+		t.Fatalf("glob tar.gz find:\n%s", r.stdout)
+	}
+	r = run(t, dir, nil, "--find", "tar.gz", "--find-mode", "exact")
+	if strings.TrimSpace(r.stdout) != "" {
+		t.Fatalf("exact tar.gz should not match suffixes:\n%s", r.stdout)
+	}
+
+	// Regex is explicit and anchored by the user.
+	r = run(t, dir, nil, "--find", `^target\.dmg$`, "--find-mode", "regex")
+	if got := strings.Count(strings.TrimSpace(r.stdout), "\n") + 1; got != 1 || !strings.Contains(r.stdout, "a/b/target.dmg") || strings.Contains(r.stdout, "cryptex_info") {
+		t.Fatalf("regex find should return only the exact file:\n%s", r.stdout)
+	}
+	r = run(t, dir, nil, "--find", "target.*", "--find-mode", "regex")
+	if got := strings.Count(strings.TrimSpace(r.stdout), "\n") + 1; got != 2 {
+		t.Fatalf("regex find matched %d:\n%s", got, r.stdout)
+	}
+	r = run(t, dir, nil, "--find", "[", "--find-mode", "regex")
+	if r.code != 2 {
+		t.Fatalf("invalid regex: code=%d err=%q", r.code, r.stderr)
 	}
 
 	r = run(t, dir, nil, "--find", "*.dmg")
@@ -1244,8 +1371,19 @@ func TestFindCommand(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil {
 		t.Fatalf("find json: %v\n%s", err, r.stdout)
 	}
-	if doc.SchemaVersion != 1 || doc.Mode != "auto" || doc.Query != "target.dmg" || len(doc.Matches) != 1 {
+	if doc.SchemaVersion != 1 || doc.Mode != "auto" || doc.Query != "target.dmg" || len(doc.Matches) != 2 {
 		t.Fatalf("find doc=%+v", doc)
+	}
+
+	r = run(t, dir, nil, "--find", "target.dmg", "--find-mode", "exact", "--json")
+	if r.code != 0 {
+		t.Fatalf("exact find json: code=%d err=%s", r.code, r.stderr)
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil {
+		t.Fatalf("exact find json: %v\n%s", err, r.stdout)
+	}
+	if doc.Mode != "exact" || len(doc.Matches) != 1 {
+		t.Fatalf("exact find doc=%+v", doc)
 	}
 	if doc.Matches[0].Name != "target.dmg" || doc.Matches[0].Kind != "file" {
 		t.Fatalf("find match=%+v", doc.Matches[0])
@@ -1452,17 +1590,22 @@ func TestFindSubcommand(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("find: code=%d err=%s", r.code, r.stderr)
 	}
-	if !strings.Contains(r.stdout, "a/b/target.dmg") || strings.Contains(r.stdout, "cryptex_info") {
-		t.Fatalf("find output:\n%s", r.stdout)
+	if !strings.Contains(r.stdout, "a/b/target.dmg") || !strings.Contains(r.stdout, "cryptex_info") {
+		t.Fatalf("literal find output:\n%s", r.stdout)
 	}
 	if !strings.HasPrefix(strings.TrimSpace(r.stdout), "-") {
 		t.Fatalf("find should default to a long listing:\n%s", r.stdout)
 	}
 
-	// A bare query matches the basename exactly, not as a substring or fuzzy path.
+	r = run(t, dir, nil, "find", "target.dmg", ".", "--mode", "exact")
+	if !strings.Contains(r.stdout, "a/b/target.dmg") || strings.Contains(r.stdout, "cryptex_info") {
+		t.Fatalf("exact find output:\n%s", r.stdout)
+	}
+
+	// A bare query is literal, so it matches partial names too.
 	r = run(t, dir, nil, "find", "bash", ".")
-	if !strings.Contains(r.stdout, "/bash\n") || strings.Contains(r.stdout, "bashrc") || strings.Contains(r.stdout, "build-agent") {
-		t.Fatalf("exact default:\n%s", r.stdout)
+	if !strings.Contains(r.stdout, "/bash\n") || !strings.Contains(r.stdout, "bashrc") || strings.Contains(r.stdout, "build-agent") {
+		t.Fatalf("literal default:\n%s", r.stdout)
 	}
 	r = run(t, dir, nil, "find", "bash*", ".")
 	if !strings.Contains(r.stdout, "/bash\n") || !strings.Contains(r.stdout, "bashrc") || strings.Contains(r.stdout, "build-agent") {
@@ -1473,12 +1616,22 @@ func TestFindSubcommand(t *testing.T) {
 		t.Fatalf("substring mode:\n%s", r.stdout)
 	}
 
-	r = run(t, dir, nil, "find", "target.dmg", ".", "--format", "path")
+	r = run(t, dir, nil, "find", `^target\.dmg$`, ".", "--regex")
+	if !strings.Contains(r.stdout, "a/b/target.dmg") || strings.Contains(r.stdout, "cryptex_info") {
+		t.Fatalf("regex find:\n%s", r.stdout)
+	}
+
+	r = run(t, dir, nil, "find", "bash", ".", "--regex", "--mode", "exact")
+	if r.code != 2 {
+		t.Fatalf("--regex/--mode conflict: code=%d err=%q", r.code, r.stderr)
+	}
+
+	r = run(t, dir, nil, "find", "target.dmg", ".", "--mode", "exact", "--format", "path")
 	if got := strings.TrimSpace(r.stdout); !filepath.IsAbs(got) || !strings.HasSuffix(got, filepath.Join("a", "b", "target.dmg")) {
 		t.Fatalf("find path format=%q", got)
 	}
 
-	r = run(t, dir, nil, "find", "target.dmg", ".", "--json")
+	r = run(t, dir, nil, "find", "target.dmg", ".", "--mode", "exact", "--json")
 	if r.code != 0 {
 		t.Fatalf("find json: code=%d err=%s", r.code, r.stderr)
 	}
@@ -1491,7 +1644,7 @@ func TestFindSubcommand(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil {
 		t.Fatalf("find json: %v\n%s", err, r.stdout)
 	}
-	if doc.Mode != "auto" || len(doc.Matches) != 1 || doc.Matches[0].Name != "target.dmg" {
+	if doc.Mode != "exact" || len(doc.Matches) != 1 || doc.Matches[0].Name != "target.dmg" {
 		t.Fatalf("find doc=%+v", doc)
 	}
 

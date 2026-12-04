@@ -1,4 +1,4 @@
-.TH LSDX 1 "December 2026" "lsdx 1.0.2" "User Commands"
+.TH LSDX 1 "December 2026" "lsdx 1.0.3" "User Commands"
 .SH NAME
 lsdx \- fast, colorful directory lister
 .SH SYNOPSIS
@@ -20,7 +20,7 @@ content when a view asks for it. Expensive features are opt-in.
 .B \-\-long, \-l
 Permissions, owner, group, size, time and name.
 .TP
-.B \-\-tree [\-\-depth N] [\-\-sizes]
+.B \-T, \-\-tree [\-\-depth N] [\-\-sizes]
 Recursive tree; optional directory totals.
 .TP
 .B \-R, \-\-recursive
@@ -43,8 +43,10 @@ Long view with detected type or MIME.
 .B \-\-heatmap [\-\-allocated] [\-\-top N] [\-\-nested]
 Recursive disk usage and rankings.
 .TP
-.B \-\-find QUERY [\-\-find-mode auto|exact|glob|substring|fuzzy] [\-\-find-format long|short|path]
-Recursive search. An exact basename or \fB\-\-find-limit\fR stops the walk early.
+.B \-\-find QUERY [\-\-find-mode auto|exact|literal|glob|regex|fuzzy] [\-\-find-format long|short|path]
+Recursive search. The default treats QUERY as literal text and matches any
+base name containing it; exact, prefix and suffix hits rank highest. Glob
+characters switch to a glob. \fB\-\-find-limit\fR stops the walk early.
 .TP
 .B \-\-json
 Versioned machine-readable output. Multiple paths produce a \fBsections\fR document.
@@ -114,8 +116,17 @@ Extra long-view columns and a per-section total.
 .B \-\-sort KEYS
 Comma-separated keys: name, size, time, ctime, birthtime, type, ext, none.
 .TP
+.B \-S, \-\-sort-size
+Sort by size, largest first (like \fBls \-S\fR).
+.TP
+.B \-t, \-\-sort-time
+Sort by modification time, newest first (like \fBls \-t\fR). With \-u or \-c,
+sort by access or change time instead.
+.TP
 .B \-r, \-\-reverse, \-\-dirs-first
-Reverse the order or group directories first.
+Reverse the order or group directories first. \-S and \-t sort in descending
+order, so \-r flips them to smallest/oldest first. \-S, \-t and \-\-sort are
+mutually exclusive.
 .SH SUBCOMMANDS
 .TP
 .B themes [\-\-json] [\-\-verbose]

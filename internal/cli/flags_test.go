@@ -995,6 +995,65 @@ func TestResolveParityFlags(t *testing.T) {
 	}
 }
 
+func TestResolveShortSortFlags(t *testing.T) {
+	f := baseFlags()
+	f.sortSize = true
+	o, err := resolve(f, changedSet("sort-size"), config.Defaults(), pipeEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.sort.Key != entry.SortSize || !o.sort.Reverse {
+		t.Fatalf("-S: key=%v reverse=%v", o.sort.Key, o.sort.Reverse)
+	}
+
+	f = baseFlags()
+	f.sortTime = true
+	f.accessTime = true
+	o, err = resolve(f, changedSet("sort-time", "access-time"), config.Defaults(), pipeEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.sort.Key != entry.SortAtime || !o.sort.Reverse {
+		t.Fatalf("-tu: key=%v reverse=%v", o.sort.Key, o.sort.Reverse)
+	}
+
+	f = baseFlags()
+	f.sortTime = true
+	f.changeTime = true
+	o, err = resolve(f, changedSet("sort-time", "change-time"), config.Defaults(), pipeEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.sort.Key != entry.SortCtime || !o.sort.Reverse {
+		t.Fatalf("-tc: key=%v reverse=%v", o.sort.Key, o.sort.Reverse)
+	}
+
+	// -r flips the ls-style descending default.
+	f = baseFlags()
+	f.sortSize = true
+	f.reverse = true
+	o, err = resolve(f, changedSet("sort-size", "reverse"), config.Defaults(), pipeEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.sort.Key != entry.SortSize || o.sort.Reverse {
+		t.Fatalf("-Sr: key=%v reverse=%v", o.sort.Key, o.sort.Reverse)
+	}
+
+	f = baseFlags()
+	f.sortSize, f.sortTime = true, true
+	if _, err := resolve(f, changedSet("sort-size", "sort-time"), config.Defaults(), pipeEnv(), nil); err == nil || !IsUsage(err) {
+		t.Fatalf("-S -t: want usage error, got %v", err)
+	}
+
+	f = baseFlags()
+	f.sortSize = true
+	f.sort = "name"
+	if _, err := resolve(f, changedSet("sort-size", "sort"), config.Defaults(), pipeEnv(), nil); err == nil || !IsUsage(err) {
+		t.Fatalf("-S --sort: want usage error, got %v", err)
+	}
+}
+
 func TestResolveFind(t *testing.T) {
 	f := baseFlags()
 	f.find = "cryptex"
@@ -1053,6 +1112,27 @@ func TestResolveFind(t *testing.T) {
 	}
 	if o.findMode != findSubstring {
 		t.Fatalf("find mode=%v", o.findMode)
+	}
+
+	f = baseFlags()
+	f.find = `^cryptex.*\.dmg$`
+	f.findMode = "regex"
+	o, err = resolve(f, changedSet("find", "find-mode"), config.Defaults(), pipeEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.findMode != findRegex || o.findRE == nil {
+		t.Fatalf("find regex mode=%v re=%v", o.findMode, o.findRE)
+	}
+	if !o.findRE.MatchString("Cryptex.DMG") || o.findRE.MatchString("cryptex.dmg.bak") {
+		t.Fatalf("find regex did not compile case-insensitively: %v", o.findRE)
+	}
+
+	f = baseFlags()
+	f.find = "["
+	f.findMode = "regex"
+	if _, err := resolve(f, changedSet("find", "find-mode"), config.Defaults(), pipeEnv(), nil); err == nil || !IsUsage(err) {
+		t.Fatalf("invalid regex: want usage error, got %v", err)
 	}
 
 	f = baseFlags()

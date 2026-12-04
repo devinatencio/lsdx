@@ -97,7 +97,7 @@ Images are previews too:
 | Explorer find, hidden/type toggles, `--choose` | shipped |
 | Versioned JSON: multi-path sections, heatmap data, themes | shipped |
 | OSC 8 hyperlinks, time styles, `-F`, inode/links/blocks, totals | shipped |
-| Recursive CLI find (`--find`, fuzzy or glob) | shipped |
+| Recursive CLI find (`--find`, literal, glob or regex) | shipped |
 | Custom theme files, `lsdx doctor`, `lsdx config check` | shipped |
 | User-level short aliases (`lsdx alias install`) | shipped |
 | Theme switching: `theme use/current`, name completion | shipped |
@@ -139,14 +139,14 @@ packaging:
 
 ```sh
 make package-rpm     # RPM: dist/*.rpm (needs rpmbuild, Linux)
-make package-deb     # DEB: ../lsdx_1.0.2_*.deb (needs dpkg-buildpackage)
+make package-deb     # DEB: ../lsdx_1.0.3_*.deb (needs dpkg-buildpackage)
 ```
 
 Or build both `.deb` and `.rpm` on any host (including macOS) with
 [nfpm](https://nfpm.goreleaser.com), no `rpmbuild`/`dpkg`/root required:
 
 ```sh
-make package-nfpm                 # dist/lsdx_1.0.2-1_amd64.deb + .x86_64.rpm
+make package-nfpm                 # dist/lsdx_1.0.3-1_amd64.deb + .x86_64.rpm
 make package-nfpm PKG_ARCH=arm64  # arm64
 make package-nfpm-all             # both architectures
 ```
@@ -195,6 +195,8 @@ lsdx -l --inode --links --total
 lsdx --hyperlink=always       # clickable names (OSC 8)
 lsdx --sort=type,name         # primary key plus tie-breaker
 lsdx --sort=birthtime         # creation time, or mtime where unsupported
+lsdx -alS                     # ls -S: all, long, biggest first
+lsdx -alt                     # ls -t: all, long, newest first
 lsdx --tree --depth 3 src     # three levels under src
 lsdx --tree --sizes           # ...with apparent directory totals
 lsdx -R                       # recursive flat listing (ls -R style sections)
@@ -318,10 +320,12 @@ Themes: [docs/THEMES.md](docs/THEMES.md) · [example](docs/example-theme.yaml).
   text is sanitised so a hostile file cannot control the terminal. Paths are copied with OSC 52: no clipboard dependency, no cgo.
 - **Find reuses the explorer's matcher.** `--find` walks once with names and
   `d_type` only (no stats, no content reads), applies ignore rules during the
-  walk, then matches. `--find-mode=auto` matches a bare query exactly against
-  the base name (case-insensitively); a slash matches the root-relative path,
-  and wildcard characters switch to a glob. `--find-mode=substring` or `fuzzy`
-  opts into partial matching. Matches stream as they are found; the walk runs
+  walk, then matches. `--find-mode=auto` treats the query as literal text
+  against the base name (case-insensitive), so `tar.gz` finds `foo.tar.gz`;
+  exact, prefix and suffix hits score highest. A slash matches literal text
+  in the root-relative path, and wildcard characters switch to a glob.
+  `--find-mode=exact`, `substring`, `regex` or `fuzzy` select one strategy
+  explicitly. Matches stream as they are found; the walk runs
   to the end, or until `--find-limit` is reached. The default output is a long
   listing with the full absolute path (never truncated); `--find-format=path`
   gives raw paths for scripts, and `--json` emits the same data with a schema

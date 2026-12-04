@@ -1,3 +1,10 @@
+lsdx (1.0.3) unstable; urgency=medium
+
+  * Default find to literal substring matching; add regex mode.
+  * Add -T for tree and -S/-t for size/time sorting.
+
+ -- Devin Atencio <devin@users.noreply.github.com>  Fri, 04 Dec 2026 00:00:00 +0000
+
 lsdx (1.0.2) unstable; urgency=medium
 
   * Make paging opt-in; add listing.pager, LSDX_PAGER and --no-pager.

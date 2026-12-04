@@ -1,20 +1,20 @@
 # Build from a source tarball:
 #
-#   make dist PKG_VERSION=1.0.2
-#   make package-rpm PKG_VERSION=1.0.2
+#   make dist PKG_VERSION=1.0.3
+#   make package-rpm PKG_VERSION=1.0.3
 #
 # or, on any RPM host:
 #
 #   rpmbuild -ba packaging/rpm/lsdx.spec \
 #       --define "_sourcedir $PWD/dist" \
-#       --define "pkgversion 1.0.2"
+#       --define "pkgversion 1.0.3"
 #
 # The build fetches Go modules unless they are already in the module cache. For
 # an offline or Fedora-style build, run `go mod vendor` first; Go will then use
 # the vendor directory automatically. The Go 1.26 minimum comes from go.mod.
 
 %global import_path github.com/devinatencio/lsdx
-%global pkgversion %{?pkgversion}%{!?pkgversion:1.0.2}
+%global pkgversion %{?pkgversion}%{!?pkgversion:1.0.3}
 
 Name:           lsdx
 Version:        %{pkgversion}
@@ -91,6 +91,10 @@ chmod 0644 %{buildroot}%{_datadir}/bash-completion/completions/lsdx \
 %license LICENSE
 
 %changelog
+* Fri Dec 04 2026 Devin Atencio <devin@users.noreply.github.com> - 1.0.3-1
+- Find defaults to literal substring matching; add regex mode and -S/-t sorting.
+- Add -T as the short flag for --tree.
+
 * Fri Dec 04 2026 Devin Atencio <devin@users.noreply.github.com> - 1.0.2-1
 - Make paging opt-in; add listing.pager, LSDX_PAGER and --no-pager.
 

@@ -25,7 +25,7 @@ argument order. A file argument is listed as a single entry.
 | `--compare` | diff two directory trees | own view; requires exactly two paths |
 | `--watch` | re-list when the directory changes | single path; Ctrl+C stops |
 | `--find <query>` | recursive search | own output; long listing by default |
-| `--find-mode <mode>` | `auto` | `auto`, `exact`, `glob`, `substring`, `fuzzy` |
+| `--find-mode <mode>` | `auto` | `auto`, `exact`, `literal`, `glob`, `regex`, `fuzzy` |
 | `--find-format <fmt>` | `long` | `long` listing (full path, never truncated), `short`, `path` |
 | `--find-fast` | off | skip common VCS/build/cache directories |
 | `--find-cloud` | off | include iCloud/cloud-sync directories (skipped by default) |
@@ -65,6 +65,7 @@ lsdx -R                        # grid sections
 lsdx -1R                       # one name per line, grouped by directory
 lsdx -lR                       # long listing, columns sized per directory
 lsdx -lR --sort=size --reverse # biggest entries first per directory
+lsdx -lRS                      # same, using the ls -S shortcut
 lsdx -R --depth 2              # stop after two levels
 ```
 
@@ -114,6 +115,8 @@ never mistaken for complete ones.
 | Flag | Default | Description |
 |---|---|---|
 | `-a`, `--all` | off | include dotfiles (`.git`, `.env`, …) |
+| `-S`, `--sort-size` | off | sort by size, largest first; `-r` flips it |
+| `-t`, `--sort-time` | off | sort by modification time, newest first; `-u`/`-c` switch to access/change time; `-r` flips it |
 | `-r`, `--reverse` | off | reverse the final order (including tie-breaks) |
 | `--sort <keys>` | `name` | comma-separated keys: `name`, `size`, `time` (`mtime`), `ctime`, `birthtime`, `type`, `ext`, `none` |
 | `--dirs-first` | off | group directories before other entries |
@@ -130,6 +133,10 @@ Sorting is natural and case-insensitive: `file2` before `file10`, and `A`
 groups with `a`. Ties are broken by name, so output is deterministic. `none`
 preserves the filesystem's `readdir` order. `--sort` accepts a comma-separated
 key list (`type,name`); the first key is primary and later keys break ties.
+`-S` and `-t` are `ls`-compatible shortcuts for size (largest first) and
+modification time (newest first); `-r` flips them. `-t` follows `-u`/`-c`,
+sorting by access or change time. They cannot be combined with `--sort` or
+with each other. Short flags cluster, so `-alS` and `-alt` work as expected.
 `ctime` is the inode change time. `birthtime` uses the platform's creation time
 where available and falls back to `mtime` on filesystems that do not expose it
 (Linux `stat(2)` is one).
@@ -164,15 +171,23 @@ options under their short names.
 ```sh
 lsdx / --find UC_SIRI_ASR_ASSISTANT_EN_US_EN_US_H17S_Cryptex.dmg
 lsdx find UC_SIRI_ASR_ASSISTANT_EN_US_EN_US_H17S_Cryptex.dmg /
+lsdx find tar.gz ~/Downloads              # literal: foo.tar.gz
+lsdx find tar.gz ~/Downloads --mode exact # only a file named tar.gz
+lsdx find '^linux-.*\.tar\.gz$' ~/Downloads --regex
 lsdx find '*.dmg' ~/Code --format path
 lsdx / --find cryptex --depth 6 --ignore .git
 ```
 
-- The default (`--find-mode=auto`) is exact matching: a bare query matches the
-  **base name exactly, case-insensitively** (`bash` matches `bash`, not
-  `bashrc`). A query containing `/` matches the root-relative path exactly.
-  Glob characters (`*`, `?`, `[`) switch to a case-insensitive glob.
-  `--find-mode=substring` opts into a contiguous name substring; `fuzzy` is the
+- The default (`--find-mode=auto`) is literal matching: a bare query matches
+  any **base name containing it, case-insensitively** (`tar.gz` matches
+  `foo.tar.gz`, and `bash` matches `bashrc`). Exact, prefix and suffix hits
+  score highest. A query containing `/` is matched against the root-relative
+  path (still as literal text).
+  Glob characters (`*`, `?`, `[`) switch to a case-insensitive glob, so quote
+  them. `--find-mode=exact` requires the whole base name (or path, with `/`);
+  `literal` (alias `substring`) always matches literal text even when the
+  query contains glob characters; `regex` treats the query as a Go regular
+  expression (case-insensitive unless `(?-i)` is used); `fuzzy` is the
   explorer-style subsequence over names and then paths.
 - Matches stream to stdout as they are found, in filesystem walk order; the
   progress line is cleared before the first result. Every match is shown by

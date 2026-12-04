@@ -52,16 +52,21 @@ func newFindCmd() *cobra.Command {
 		Short: "recursively find entries by name or path",
 		Long: `Recursively find entries under each path (default ".").
 
-A filename-like query is an exact basename match (case-insensitive), a query
-with a slash matches the root-relative path, and a query with glob
-metacharacters is a glob. Use --mode substring or --mode fuzzy for partial
-matching. Cloud-sync directories are skipped by default because a blocked
-provider read cannot be interrupted; --include-cloud opts back in. Matches
-stream as they are found; the walk runs to the end unless --limit caps it.
-The default output is a long listing with the full absolute path; use --format
-path for scripting.`,
-		Example: `  lsdx find Cryptex.dmg /
+By default a query is literal text: it matches any base name containing it
+(case-insensitively), with exact, prefix and suffix hits scored highest. A
+query containing a slash matches literal text in the root-relative path. Glob
+metacharacters
+(*, ?, [) switch to a glob, so quote them. Use --mode exact for an exact base
+name, --mode substring to always match literally, or --mode regex for a
+regular expression. Cloud-sync directories are skipped by default because a
+blocked provider read cannot be interrupted; --include-cloud opts back in.
+Matches stream as they are found; the walk runs to the end unless --limit
+caps it. The default output is a long listing with the full absolute path;
+use --format path for scripting.`,
+		Example: `  lsdx find tar.gz ~/Downloads
   lsdx find '*.dmg' ~/Code
+  lsdx find tar.gz --mode exact
+  lsdx find '^linux-.*\.tar\.gz$' --mode regex ~/Downloads
   lsdx find Cryptex.dmg --format path
   lsdx find Cryptex.dmg --mode fuzzy --limit 5`,
 		Args: func(_ *cobra.Command, args []string) error {
@@ -75,6 +80,12 @@ path for scripting.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cfgPath, err := cmd.Flags().GetString("config"); err == nil {
 				f.configPath = cfgPath
+			}
+			if f.findRegexFlag {
+				if cmd.Flags().Changed("mode") {
+					return usagef("--regex and --mode are mutually exclusive")
+				}
+				f.findMode = "regex"
 			}
 			f.find = args[0]
 			paths := args[1:]
@@ -99,7 +110,8 @@ path for scripting.`,
 	fs.BoolVar(&f.gitIgnore, "git-ignore", false, "honor .gitignore files from the search root")
 	fs.StringVar(&f.only, "only", "all", "result kinds: all, dirs, files")
 	fs.IntVar(&f.depth, "depth", 0, "maximum depth (0 = unlimited)")
-	fs.StringVar(&f.findMode, "mode", "auto", "matching mode: auto, exact, glob, substring, fuzzy")
+	fs.StringVar(&f.findMode, "mode", "auto", "matching mode: auto, exact, literal, glob, regex, fuzzy")
+	fs.BoolVar(&f.findRegexFlag, "regex", false, "shorthand for --mode regex")
 	fs.StringVar(&f.findFormat, "format", "long", "output: long, short, path")
 	fs.BoolVar(&f.findFast, "fast", false, "skip common VCS/build/cache directories")
 	fs.BoolVar(&f.findCloud, "include-cloud", false, "include iCloud/cloud-sync directories")
@@ -174,9 +186,10 @@ type findMatch struct {
 	Score int    `json:"score"`
 }
 
-// findMode is the query interpretation. Auto treats a filename-like query
-// (contains a dot, no slash) as an exact basename, a query with glob
-// metacharacters as a glob, and everything else as a fuzzy subsequence.
+// findMode is the query interpretation. Auto treats the query as literal
+// text, matching any base name that contains it; a query with glob
+// metacharacters is a glob, and a query with a slash matches the
+// root-relative path. Regex, exact and fuzzy matching are opt-in.
 type findMode uint8
 
 const (
@@ -185,6 +198,7 @@ const (
 	findGlob
 	findFuzzy
 	findSubstring
+	findRegex
 )
 
 func parseFindMode(s string) (findMode, error) {
@@ -197,10 +211,12 @@ func parseFindMode(s string) (findMode, error) {
 		return findGlob, nil
 	case "fuzzy":
 		return findFuzzy, nil
-	case "substring", "contains":
+	case "substring", "contains", "literal", "fixed":
 		return findSubstring, nil
+	case "regex", "regexp", "re":
+		return findRegex, nil
 	default:
-		return findAuto, fmt.Errorf("find mode %q (want auto, exact, glob, substring or fuzzy)", s)
+		return findAuto, fmt.Errorf("find mode %q (want auto, exact, literal, glob, regex, substring or fuzzy)", s)
 	}
 }
 
@@ -213,14 +229,17 @@ func (m findMode) String() string {
 	case findFuzzy:
 		return "fuzzy"
 	case findSubstring:
-		return "substring"
+		return "literal"
+	case findRegex:
+		return "regex"
 	default:
 		return "auto"
 	}
 }
 
 // match returns a score and whether the entry matches. Exact basenames score
-// highest; globs next; fuzzy path matches score below name matches.
+// highest; prefixes and suffixes next; plain contains matches below those.
+// Regex matching needs a compiled pattern and is handled by matchFind.
 func (m findMode) match(query, name, rel string) (int, bool) {
 	switch m {
 	case findGlob:
@@ -230,18 +249,38 @@ func (m findMode) match(query, name, rel string) (int, bool) {
 	case findFuzzy:
 		return fuzzyScore(query, name, rel)
 	case findSubstring:
-		return substringScore(query, name)
+		return literalScore(query, name, rel)
+	case findRegex:
+		return 0, false
 	default:
 		if strings.ContainsAny(query, "*?[") {
 			return globScore(query, name, rel)
 		}
-		return exactScore(query, name, rel)
+		return literalScore(query, name, rel)
 	}
 }
 
-// exactScore is the predictable default: a bare query matches the base name
-// exactly (case-insensitively); a query containing a slash matches the
-// root-relative path exactly. Wildcards are handled by globScore.
+// matchFind applies the resolved mode. Regex is kept out of findMode.match
+// because the pattern is compiled once per run, not once per entry.
+func (o *runOptions) matchFind(name, rel string) (int, bool) {
+	if o.findMode != findRegex {
+		return o.findMode.match(o.find, name, rel)
+	}
+	if o.findRE == nil {
+		return 0, false
+	}
+	if o.findRE.MatchString(name) {
+		return 1600, true
+	}
+	if o.findRE.MatchString(rel) {
+		return 1400, true
+	}
+	return 0, false
+}
+
+// exactScore is the strict mode: a bare query matches the base name exactly
+// (case-insensitively); a query containing a slash matches the root-relative
+// path exactly. Wildcards are handled by globScore.
 func exactScore(query, name, rel string) (int, bool) {
 	if strings.ContainsAny(query, `/\`) {
 		q := strings.TrimPrefix(strings.TrimPrefix(query, "./"), "/")
@@ -257,24 +296,39 @@ func exactScore(query, name, rel string) (int, bool) {
 	return 0, false
 }
 
-// substringScore matches a case-insensitive contiguous substring of the base
-// name. This is the predictable default for a short word like "bash"; fuzzy
-// subsequence matching is opt-in because it also crosses path components.
-func substringScore(query, name string) (int, bool) {
+// literalScore matches the query as literal text: base name by default, or
+// the root-relative path when the query contains a slash. Exact, prefix and
+// suffix hits score above matches in the middle, which is what makes
+// "tar.gz" find "foo.tar.gz" without matching unrelated text.
+func literalScore(query, name, rel string) (int, bool) {
+	if strings.ContainsAny(query, `/\`) {
+		q := strings.TrimPrefix(strings.TrimPrefix(query, "./"), "/")
+		return containsScore(q, strings.TrimPrefix(rel, "./"), 1900)
+	}
+	return containsScore(query, name, 2000)
+}
+
+func containsScore(query, s string, exact int) (int, bool) {
 	q := strings.ToLower(query)
-	n := strings.ToLower(name)
-	idx := strings.Index(n, q)
+	hay := strings.ToLower(s)
+	idx := strings.Index(hay, q)
 	if idx < 0 {
 		return 0, false
 	}
-	score := 1000 - idx
-	if idx == 0 {
-		score += 500
+	switch {
+	case idx == 0 && len(hay) == len(q):
+		return exact, true
+	case idx == 0:
+		return exact - 300, true
+	case idx+len(q) == len(hay):
+		return exact - 400, true
+	default:
+		score := exact - 900 - idx
+		if score < 1 {
+			score = 1
+		}
+		return score, true
 	}
-	if len(n) == len(q) {
-		score += 1000
-	}
-	return score, true
 }
 
 func globScore(query, name, rel string) (int, bool) {
@@ -300,9 +354,9 @@ func fuzzyScore(query, name, rel string) (int, bool) {
 
 // runFind searches each target recursively. Matching is name-based, so the walk
 // requests no metadata and uses the cheap ReadDir path. Matches stream to
-// stdout as they are found; an exact basename match or --find-limit stops the
-// walk immediately, which keeps a system-wide query from scanning millions of
-// unrelated entries before showing anything.
+// stdout as they are found; --find-limit stops the walk early, which keeps a
+// system-wide query from scanning millions of unrelated entries before
+// showing anything.
 func runFind(cmd *cobra.Command, o *runOptions) error {
 	out := bufio.NewWriterSize(cmd.OutOrStdout(), 64<<10)
 	errw := cmd.ErrOrStderr()
@@ -373,7 +427,7 @@ func runFind(cmd *cobra.Command, o *runOptions) error {
 			if !o.only.Allows(e.Kind) {
 				return true
 			}
-			score, ok := o.findMode.match(o.find, e.Name, e.Rel)
+			score, ok := o.matchFind(e.Name, e.Rel)
 			if !ok {
 				return true
 			}

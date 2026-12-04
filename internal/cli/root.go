@@ -63,6 +63,8 @@ const exampleText = `  lsdx                       list the current directory
                              real disk usage without dependencies
   lsdx --heatmap --top 20    where did the disk space go
   lsdx / --find Cryptex      find a file anywhere under /
+  lsdx find tar.gz ~/Downloads
+                             literal search; no *.tar.gz needed
   lsdx find Cryptex.dmg /    same search as a subcommand
   lsdx --interactive         browse, filter and preview in a TUI
   lsdx --choose              pick paths; the result is printed to stdout
@@ -108,7 +110,9 @@ Views
   --si           use SI (powers of 1000) size units
   --bars         six-cell size bars in long views
   --sizes        tree: show directory subtree sizes (apparent, hardlinks once)
-  --tree         recursive tree, optional --long metadata
+  -T, --tree     recursive tree, optional --long metadata
+  -S, --sort-size  sort by size, largest first (like ls -S)
+  -t, --sort-time  sort by modification time, newest first (like ls -t)
   -R, --recursive recursive flat listing with per-directory sections
   --visual       header totals, aligned sizes and counts, proportional bars
   --smart        long view plus detected file types
@@ -117,7 +121,7 @@ Views
   --git          status markers, branch header and deleted rows (any view)
   --heatmap      recursive disk usage, largest directories and files
   --find QUERY   recursive search; prints matching paths
-  --find-mode M  auto, exact, glob, substring or fuzzy (default auto)
+  --find-mode M  auto, exact, literal, glob, regex or fuzzy (default auto)
   --find-format F long listing, short name or raw path (default long)
   --find-fast    skip common VCS/build/cache directories
   --find-cloud   include iCloud/cloud-sync directories

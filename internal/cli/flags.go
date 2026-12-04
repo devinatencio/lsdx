@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -85,50 +86,53 @@ func (m Mode) isJSON() bool {
 
 // flagValues is the raw command line. Precedence is applied in resolve.
 type flagValues struct {
-	quiet        bool
-	all          bool
-	long         bool
-	tree         bool
-	recursive    bool
-	oneline      bool
-	reverse      bool
-	json         bool
-	mime         bool
-	noColor      bool
-	noOwner      bool
-	numericOwner bool
-	sizeColor    bool
-	sizeSI       bool
-	sizeBlock    string
-	sizeBlockK   bool
-	bars         bool
-	sizes        bool
-	allocated    bool
-	nested       bool
-	top          int
-	dirsFirst    bool
-	only         string
-	gitIgnore    bool
-	ignore       []string
-	choose       bool
-	classify     bool
-	noClassify   bool
-	quotingStyle string
-	hyperlink    string
-	timeStyle    string
-	metaColor    string
-	fullTime     bool
-	inode        bool
-	links        bool
-	blocks       bool
-	total        bool
-	noIcons      bool
-	find         string
-	findLimit    int
-	findMode     string
-	findFormat   string
-	findFast     bool
-	findCloud    bool
+	quiet         bool
+	all           bool
+	long          bool
+	tree          bool
+	recursive     bool
+	oneline       bool
+	reverse       bool
+	sortSize      bool
+	sortTime      bool
+	json          bool
+	mime          bool
+	noColor       bool
+	noOwner       bool
+	numericOwner  bool
+	sizeColor     bool
+	sizeSI        bool
+	sizeBlock     string
+	sizeBlockK    bool
+	bars          bool
+	sizes         bool
+	allocated     bool
+	nested        bool
+	top           int
+	dirsFirst     bool
+	only          string
+	gitIgnore     bool
+	ignore        []string
+	choose        bool
+	classify      bool
+	noClassify    bool
+	quotingStyle  string
+	hyperlink     string
+	timeStyle     string
+	metaColor     string
+	fullTime      bool
+	inode         bool
+	links         bool
+	blocks        bool
+	total         bool
+	noIcons       bool
+	find          string
+	findLimit     int
+	findMode      string
+	findFormat    string
+	findFast      bool
+	findCloud     bool
+	findRegexFlag bool
 
 	sort  string
 	depth int
@@ -163,10 +167,12 @@ func registerFlags(cmd *cobra.Command, f *flagValues) {
 	fs := cmd.Flags()
 	fs.BoolVarP(&f.all, "all", "a", false, "include entries whose name starts with a dot")
 	fs.BoolVarP(&f.long, "long", "l", false, "long format: permissions, owner, size, time")
-	fs.BoolVar(&f.tree, "tree", false, "recursive tree view")
+	fs.BoolVarP(&f.tree, "tree", "T", false, "recursive tree view")
 	fs.BoolVarP(&f.recursive, "recursive", "R", false, "recursive flat listing (not a tree)")
 	fs.BoolVarP(&f.oneline, "oneline", "1", false, "one entry per line")
 	fs.BoolVarP(&f.reverse, "reverse", "r", false, "reverse the sort order")
+	fs.BoolVarP(&f.sortSize, "sort-size", "S", false, "sort by size, largest first (like ls -S)")
+	fs.BoolVarP(&f.sortTime, "sort-time", "t", false, "sort by modification time, newest first (like ls -t)")
 	fs.BoolVar(&f.json, "json", false, "machine-readable JSON output")
 	fs.BoolVar(&f.mime, "mime", false, "show MIME types instead of descriptions (with --smart)")
 	fs.BoolVar(&f.noColor, "no-color", false, "disable color (same as --color=never)")
@@ -228,7 +234,7 @@ func registerFlags(cmd *cobra.Command, f *flagValues) {
 	fs.BoolVar(&f.choose, "choose", false, "interactive picker: print chosen paths to stdout")
 	fs.StringVar(&f.find, "find", "", "find entries by name/path under each path")
 	fs.IntVar(&f.findLimit, "find-limit", 0, "maximum find matches (0 = unlimited)")
-	fs.StringVar(&f.findMode, "find-mode", "auto", "find matching: auto, exact, glob, substring, fuzzy")
+	fs.StringVar(&f.findMode, "find-mode", "auto", "find matching: auto, exact, literal, glob, regex, fuzzy")
 	fs.StringVar(&f.findFormat, "find-format", "long", "find output: long, short, path")
 	fs.BoolVar(&f.findFast, "find-fast", false, "find: skip common VCS/build/cache directories")
 	fs.BoolVar(&f.findCloud, "find-cloud", false, "find: include iCloud/cloud-sync directories")
@@ -290,6 +296,7 @@ type runOptions struct {
 	findLimit     int
 	findJSON      bool
 	findMode      findMode
+	findRE        *regexp.Regexp
 	findFormat    findFormat
 	findFast      bool
 	findCloud     bool
@@ -478,6 +485,14 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 	if err != nil {
 		return nil, usagef("--find-mode: %v", err)
 	}
+	var findRE *regexp.Regexp
+	if findMatchMode == findRegex {
+		re, rerr := regexp.Compile("(?i)" + f.find)
+		if rerr != nil {
+			return nil, usagef("find mode regex: %v", rerr)
+		}
+		findRE = re
+	}
 	if changed("find-format") && f.find == "" {
 		return nil, usagef("--find-format requires --find")
 	}
@@ -606,15 +621,39 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 		depth = 1
 	}
 
+	if f.sortSize && f.sortTime {
+		return nil, usagef("-S and -t are mutually exclusive")
+	}
+	if (f.sortSize || f.sortTime) && changed("sort") {
+		return nil, usagef("-S/-t cannot be combined with --sort")
+	}
 	sortName := cfg.Listing.Sort
 	if changed("sort") {
 		sortName = f.sort
+	}
+	switch {
+	case f.sortSize:
+		sortName = "size"
+	case f.sortTime:
+		switch {
+		case f.accessTime:
+			sortName = "atime"
+		case f.changeTime:
+			sortName = "ctime"
+		default:
+			sortName = "time"
+		}
 	}
 	keys, err := entry.ParseSortKeys(sortName)
 	if err != nil {
 		return nil, usagef("%v", err)
 	}
-	so := entry.Sort{Key: keys[0], Keys: keys, Reverse: f.reverse, DirsFirst: f.dirsFirst || cfg.Listing.DirsFirst}
+	reverse := f.reverse
+	if f.sortSize || f.sortTime {
+		// ls -S and ls -t sort largest/newest first; -r flips that.
+		reverse = !reverse
+	}
+	so := entry.Sort{Key: keys[0], Keys: keys, Reverse: reverse, DirsFirst: f.dirsFirst || cfg.Listing.DirsFirst}
 
 	width := 0
 	switch {
@@ -827,6 +866,7 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 		findLimit:     f.findLimit,
 		findJSON:      f.json,
 		findMode:      findMatchMode,
+		findRE:        findRE,
 		findFormat:    findOutput,
 		findFast:      f.findFast,
 		findCloud:     f.findCloud,
