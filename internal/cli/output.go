@@ -41,6 +41,22 @@ func pageThrough(w io.Writer, data []byte) error {
 	return err
 }
 
+// puaPrintable marks the Unicode Private Use Areas as printable to less.
+// Nerd Font glyphs live in these ranges; without this, less replaces each icon
+// with a visible <U+F1C9>-style codepoint.
+const puaPrintable = "E000-F8FF:p,F0000-FFFFD:p,100000-10FFFD:p"
+
+// pagerEnv adds the Nerd Font ranges to the pager environment. An explicit
+// LESSUTFCHARDEF is left alone: the user has taken over character classes.
+func pagerEnv(env []string) []string {
+	for _, e := range env {
+		if strings.HasPrefix(e, "LESSUTFCHARDEF=") {
+			return env
+		}
+	}
+	return append(env, "LESSUTFCHARDEF="+puaPrintable)
+}
+
 // runPager runs spec as a pager. It reports whether a pager actually handled
 // the output; false means the caller should write it directly.
 func runPager(spec string, data []byte, w io.Writer) (bool, error) {
@@ -61,6 +77,7 @@ func runPager(spec string, data []byte, w io.Writer) (bool, error) {
 	cmd.Stdin = bytes.NewReader(data)
 	cmd.Stdout = w
 	cmd.Stderr = os.Stderr
+	cmd.Env = pagerEnv(os.Environ())
 	if err := cmd.Run(); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
