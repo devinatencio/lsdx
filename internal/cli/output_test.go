@@ -1,12 +1,30 @@
 package cli
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
 
+func TestWriteChosen(t *testing.T) {
+	var b bytes.Buffer
+	if err := writeChosen(&b, []string{"a", "b c"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if b.String() != "a\nb c\n" {
+		t.Fatalf("newline output=%q", b.String())
+	}
+	b.Reset()
+	if err := writeChosen(&b, []string{"a", "b c"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if b.String() != "a\x00b c\x00" {
+		t.Fatalf("print0 output=%q", b.String())
+	}
+}
+
 func TestPagerEnvAddsPrivateUseRanges(t *testing.T) {
-	env := pagerEnv([]string{"PATH=/bin"})
+	env := pagerEnv(nil, []string{"PATH=/bin"})
 	want := "LESSUTFCHARDEF=" + puaPrintable
 	for _, e := range env {
 		if e == want {
@@ -18,7 +36,7 @@ func TestPagerEnvAddsPrivateUseRanges(t *testing.T) {
 
 func TestPagerEnvRespectsExplicitDefinition(t *testing.T) {
 	env := []string{"LESSUTFCHARDEF=2500-257F:p"}
-	got := pagerEnv(env)
+	got := pagerEnv(nil, env)
 	if len(got) != len(env) || got[0] != env[0] {
 		t.Fatalf("explicit LESSUTFCHARDEF should be unchanged: %v", got)
 	}

@@ -32,6 +32,10 @@ func main() {
 	if errors.Is(err, syscall.EPIPE) {
 		os.Exit(0)
 	}
+	var exitCoder interface{ ExitCode() int }
+	if errors.As(err, &exitCoder) {
+		os.Exit(exitCoder.ExitCode())
+	}
 	fmt.Fprintf(os.Stderr, "lsdx: %v\n", err)
 	if cli.IsUsage(err) {
 		os.Exit(2)

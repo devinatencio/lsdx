@@ -87,6 +87,7 @@ func (m Mode) isJSON() bool {
 // flagValues is the raw command line. Precedence is applied in resolve.
 type flagValues struct {
 	quiet         bool
+	human         bool
 	all           bool
 	long          bool
 	tree          bool
@@ -97,6 +98,7 @@ type flagValues struct {
 	sortSize      bool
 	sortTime      bool
 	json          bool
+	print0        bool
 	mime          bool
 	noColor       bool
 	noOwner       bool
@@ -177,6 +179,7 @@ func registerFlags(cmd *cobra.Command, f *flagValues) {
 	fs.BoolVarP(&f.sortSize, "sort-size", "S", false, "sort by size, largest first (like ls -S)")
 	fs.BoolVarP(&f.sortTime, "sort-time", "t", false, "sort by modification time, newest first (like ls -t)")
 	fs.BoolVar(&f.json, "json", false, "machine-readable JSON output")
+	fs.BoolVarP(&f.print0, "print0", "0", false, "separate output paths with NUL (find, choose)")
 	fs.BoolVar(&f.mime, "mime", false, "show MIME types instead of descriptions (with --smart)")
 	fs.BoolVar(&f.noColor, "no-color", false, "disable color (same as --color=never)")
 	fs.BoolVar(&f.noOwner, "no-owner", false, "hide owner/group columns in long views")
@@ -189,6 +192,7 @@ func registerFlags(cmd *cobra.Command, f *flagValues) {
 	fs.BoolVar(&f.bars, "bars", false, "show six-cell size bars in long views (implies --long)")
 	fs.BoolVar(&f.sizes, "sizes", false, "tree: show directory subtree sizes")
 	fs.BoolVarP(&f.quiet, "quiet", "q", false, "suppress non-fatal warnings")
+	fs.BoolVarP(&f.human, "human-readable", "h", false, "human-readable sizes (default; accepted for ls compatibility)")
 	fs.BoolVar(&f.dirsFirst, "dirs-first", false, "list directories before files")
 	fs.BoolVar(&f.dirsFirst, "group-directories-first", false, "alias for --dirs-first")
 	fs.BoolVarP(&f.classify, "classify", "F", false, "append type suffixes (/ @ = |)")
@@ -202,7 +206,7 @@ func registerFlags(cmd *cobra.Command, f *flagValues) {
 	fs.BoolVarP(&f.changeTime, "change-time", "c", false, "show change time instead of modification time (implies --long)")
 	fs.StringVar(&f.metaColor, "meta-color", "theme", "long metadata colors: theme, text")
 	fs.StringVar(&f.quotingStyle, "quoting-style", "literal", "quoting style for names: literal, shell, shell-escape, c, escape")
-	fs.BoolVar(&f.inode, "inode", false, "print inode numbers (implies --long)")
+	fs.BoolVarP(&f.inode, "inode", "i", false, "print inode numbers (implies --long)")
 	fs.BoolVar(&f.links, "links", false, "print link counts (implies --long)")
 	fs.BoolVar(&f.blocks, "blocks", false, "print allocated 512-byte blocks (implies --long)")
 	fs.BoolVar(&f.total, "total", false, "print a per-section total (implies --long)")
@@ -284,6 +288,7 @@ type runOptions struct {
 	gitIgnore     bool
 	only          fsx.Only
 	choose        bool
+	print0        bool
 	smart         bool
 	across        bool
 	classify      theme.Mode
@@ -306,6 +311,7 @@ type runOptions struct {
 	findJSON      bool
 	findMode      findMode
 	findRE        *regexp.Regexp
+	findQuery     *queryDSL
 	findFormat    findFormat
 	findFast      bool
 	includeCloud  bool
@@ -513,6 +519,13 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 		}
 		findRE = re
 	}
+	var findQuery *queryDSL
+	if findMatchMode == findAuto && f.find != "" {
+		findQuery, err = parseQueryDSL(f.find)
+		if err != nil {
+			return nil, usagef("find query: %v", err)
+		}
+	}
 	if changed("find-format") && f.find == "" {
 		return nil, usagef("--find-format requires --find")
 	}
@@ -522,6 +535,15 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 	findOutput, err := parseFindFormat(f.findFormat)
 	if err != nil {
 		return nil, usagef("--find-format: %v", err)
+	}
+	if f.print0 && f.find == "" && !f.choose {
+		return nil, usagef("--print0 requires --find or --choose")
+	}
+	if f.print0 && f.find != "" && f.json {
+		return nil, usagef("--print0 and --json cannot be combined")
+	}
+	if f.print0 && f.find != "" {
+		findOutput = findFormatPath
 	}
 	if f.nested && !f.heatmap {
 		return nil, usagef("--nested requires --heatmap")
@@ -780,8 +802,11 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 	layout := string(mode)
 	var needs entry.Needs
 	if mode == ModeFind {
-		// Names and kinds are enough; matches are found before any stat.
-		needs = 0
+		// Names and kinds are enough for a plain find; the query DSL asks for
+		// size or mtime only when a term uses them.
+		if findQuery != nil {
+			needs = findQuery.needs
+		}
 	} else if mode == ModeCompare {
 		// Compare needs sizes and kinds for both trees.
 		needs = entry.NeedSize | entry.NeedMode
@@ -872,6 +897,7 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 		gitIgnore:     gitIgnore,
 		only:          only,
 		choose:        f.choose,
+		print0:        f.print0,
 		smart:         smart,
 		across:        f.across,
 		classify:      classify,
@@ -886,6 +912,7 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 		findJSON:      f.json,
 		findMode:      findMatchMode,
 		findRE:        findRE,
+		findQuery:     findQuery,
 		findFormat:    findOutput,
 		findFast:      f.findFast,
 		includeCloud:  f.includeCloud,

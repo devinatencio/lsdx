@@ -76,6 +76,26 @@ func TestPDFPreviewAutoSkipsLargeFile(t *testing.T) {
 	}
 }
 
+func TestPDFPageNavigation(t *testing.T) {
+	m := truecolorModel(t)
+	m.opts.PDFPreview = PDFManual
+	load(m, file("doc.pdf"))
+	m.cursor = 0
+	m.preview = previewState{path: "/root/doc.pdf", requested: true, img: smallImage(8, 8)}
+	m.pdfPath, m.pdfPage = "/root/doc.pdf", 1
+
+	if cmd := m.changePDFPage(1); cmd == nil {
+		t.Fatal("next page returned no command")
+	}
+	if m.pdfPage != 2 {
+		t.Fatalf("page=%d", m.pdfPage)
+	}
+	if cmd := m.changePDFPage(-5); cmd != nil {
+		t.Fatal("below page 1 should not navigate")
+	}
+	m.cancelPDF()
+}
+
 func TestPDFPreviewOff(t *testing.T) {
 	m := truecolorModel(t)
 	m.opts.PDFPreview = PDFOff

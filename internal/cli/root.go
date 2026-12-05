@@ -52,7 +52,7 @@ func ExecuteAs(ctx context.Context, program string, args []string, stdout, stder
 const exampleText = `  lsdx                       list the current directory
   lsdx -la                   all entries, long format
   lsdx -lF --time-style=iso  long view with suffixes and ISO dates
-  lsdx -l --inode --total    inode column and a section total
+  lsdx -li --total            inode column and a section total
   lsdx --tree --depth 3 src  three levels under src
   lsdx --tree --sizes        ...with apparent directory totals
   lsdx --visual --depth 3    totals, counts and proportional bars
@@ -66,6 +66,13 @@ const exampleText = `  lsdx                       list the current directory
   lsdx find tar.gz ~/Downloads
                              literal search; no *.tar.gz needed
   lsdx find Cryptex.dmg /    same search as a subcommand
+  lsdx find 'ext:go size:>1M -path:vendor'
+                             query DSL: extension, size and exclusion
+  lsdx grep TODO src         search file contents with ripgrep
+  lsdx grep -i 'func main' --glob '*.go'
+                             case-insensitive content search
+  lsdx view README.md        preview one text, image or PDF file
+  lsdx view --page 2 doc.pdf another PDF page
   lsdx --interactive         browse, filter and preview in a TUI
   lsdx --choose              pick paths; the result is printed to stdout
   lsdx --sort size --reverse largest first
@@ -95,7 +102,7 @@ Views
   -n             numeric UID/GID (implies --long)
   -u             long view: show access time instead of modification time
   -c             long view: show change time instead of modification time
-  --inode        inode column (implies --long)
+  -i, --inode    inode column (implies --long)
   --links        link-count column (implies --long)
   --blocks       allocated-blocks column (implies --long)
   --total        per-section total line (implies --long)
@@ -109,6 +116,7 @@ Views
   --size-color   paint sizes relative to the largest file
   --block-size S print sizes rounded up to SIZE blocks (e.g. 1K, 1M)
   --si           use SI (powers of 1000) size units
+  -h, --human-readable human sizes (default; ls compatibility)
   --bars         six-cell size bars in long views
   --sizes        tree: show directory subtree sizes (apparent, hardlinks once)
   -T, --tree     recursive tree, optional --long metadata
@@ -146,6 +154,14 @@ Filtering
   --git-ignore   also honor .gitignore files from the listing root
   --only KINDS   flat listings: all, dirs, files
 
+Subcommands
+  lsdx find Q [path...]   find entries by name or path
+  lsdx grep PATTERN [path...]
+                          search file contents with ripgrep
+  lsdx view FILE          preview text, images, PDFs, archives and media
+  lsdx explore [path]     browse, filter and preview in a TUI
+  lsdx themes | theme | config | doctor | alias | completion
+
 Configuration is read from ~/.config/lsdx/config.yaml. Flags win over
 LSDX_* environment variables, which win over the file, which wins over
 defaults.`,
@@ -159,6 +175,10 @@ defaults.`,
 		},
 	}
 	cmd.SetVersionTemplate(name + " {{.Version}}\n")
+	// Define --help ourselves so -h can stay free for ls-compatible
+	// --human-readable. Cobra only adds its default -h/--help pair when no
+	// "help" flag exists.
+	cmd.Flags().Bool("help", false, "help for "+name)
 	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return &UsageError{Err: err}
 	})
@@ -168,6 +188,8 @@ defaults.`,
 	cmd.AddCommand(newDoctorCmd(f))
 	cmd.AddCommand(newAliasCmd())
 	cmd.AddCommand(newFindCmd())
+	cmd.AddCommand(newGrepCmd())
+	cmd.AddCommand(newViewCmd())
 	cmd.AddCommand(newThemeCmd(f))
 	cmd.AddCommand(newExploreCmd(stdout))
 	return cmd

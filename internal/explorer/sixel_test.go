@@ -16,7 +16,7 @@ func TestSixelEncode(t *testing.T) {
 			img.SetRGBA(x, y, color.RGBA{uint8(x * 8), uint8(y * 8), 120, 255})
 		}
 	}
-	seq, err := sixelEncode(img, imageRect{x: 1, y: 2, w: 4, h: 3})
+	seq, err := sixelEncode(img, imageRect{X: 1, Y: 2, W: 4, H: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestSixelEncode(t *testing.T) {
 }
 
 func TestSixelClear(t *testing.T) {
-	seq := sixelClear(imageRect{x: 1, y: 2, w: 4, h: 3})
+	seq := sixelClear(imageRect{X: 1, Y: 2, W: 4, H: 3})
 	for _, want := range []string{"\x1b[3;2H", "\x1b[4;2H", "\x1b[5;2H", "\x1b[4X"} {
 		if !strings.Contains(seq, want) {
 			t.Fatalf("clear missing %q: %q", want, seq)

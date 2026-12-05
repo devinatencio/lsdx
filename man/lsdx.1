@@ -1,4 +1,4 @@
-.TH LSDX 1 "December 2026" "lsdx 1.1.1" "User Commands"
+.TH LSDX 1 "December 2026" "lsdx 1.2.0" "User Commands"
 .SH NAME
 lsdx \- fast, colorful directory lister
 .SH SYNOPSIS
@@ -8,16 +8,31 @@ lsdx \- fast, colorful directory lister
 .B lsdx explore
 [\fIpath\fR]
 .br
-.B lsdx themes | doctor | config
+.B lsdx view
+\fIfile\fR
+.br
+.B lsdx find
+\fIquery\fR [\fIpath\fR...]
+.br
+.B lsdx grep
+\fIpattern\fR [\fIpath\fR...]
+.br
+.B lsdx themes | theme | doctor | config | alias | completion
 .SH DESCRIPTION
 .B lsdx
 lists directories into a grid by default and provides long, tree, smart,
-visual, heatmap, JSON and recursive-find views. The scanner is read-only,
-never follows symlinks during traversal, and only collects metadata or file
-content when a view asks for it. Expensive features are opt-in.
+visual, heatmap, JSON, name-search and content-search views. The subcommands
+add a one-shot viewer, a full-screen explorer and a ripgrep-backed content
+search. The scanner is read-only, never follows symlinks during traversal, and
+only collects metadata or file content when a view asks for it. Expensive
+features are opt-in and cancellable.
 .SH VIEWS
 .TP
-.B \-\-long, \-l
+.B (default), \-1, \-\-oneline
+Multi-column grid on a terminal and one entry per line when output is piped.
+\fB\-1\fR (or \fB\-\-oneline\fR) always forces one entry per line.
+.TP
+.B \-l, \-\-long
 Permissions, owner, group, size, time and name.
 .TP
 .B \-T, \-\-tree [\-\-depth N] [\-\-sizes]
@@ -31,7 +46,7 @@ Combines with the grid, one-line, long and smart layouts.
 .B \-\-compare A B
 Diff two directory trees: \fB\-\fR only in A, \fB+\fR only in B, \fB~\fR changed.
 .TP
-.B \-\-watch [\-\-watch-interval DUR]
+.B \-\-watch [\-\-watch\-interval DUR]
 Re-list a single path and redraw when the output changes; Ctrl+C stops.
 .TP
 .B \-\-visual
@@ -40,13 +55,20 @@ Recursive overview with totals, counts and bars.
 .B \-\-smart [\-\-mime]
 Long view with detected type or MIME.
 .TP
+.B \-\-git
+Show git status markers, branch header and deleted rows in any view.
+.TP
 .B \-\-heatmap [\-\-allocated] [\-\-top N] [\-\-nested]
 Recursive disk usage and rankings.
 .TP
-.B \-\-find QUERY [\-\-find-mode auto|exact|literal|glob|regex|fuzzy] [\-\-find-format long|short|path]
-Recursive search. The default treats QUERY as literal text and matches any
-base name containing it; exact, prefix and suffix hits rank highest. Glob
-characters switch to a glob. \fB\-\-find-limit\fR stops the walk early.
+.B \-\-find QUERY
+Recursive name search. Accepts \fB\-\-find\-mode\fR, \fB\-\-find\-format\fR,
+\fB\-\-find\-fast\fR and \fB\-\-find\-limit\fR. The default treats QUERY as
+literal text and matches any base name containing it; exact, prefix and suffix
+hits rank highest. Glob characters switch to a glob. A query with recognized
+DSL fields (see \fBfind\fR below) switches to the query language.
+\fB\-\-find\-limit\fR stops the walk early; \fB\-\-find\-fast\fR skips common
+build and cache directories.
 .TP
 .B \-\-json
 Versioned machine-readable output. Multiple paths produce a \fBsections\fR document.
@@ -55,7 +77,10 @@ Versioned machine-readable output. Multiple paths produce a \fBsections\fR docum
 Full-screen explorer with image previews, on-demand PDF first-page previews,
 fuzzy filtering and find.
 .TP
-.B \-\-pdf-preview manual|auto|off
+.B \-\-images auto|blocks|kitty|sixel
+Explorer image backend. \fBauto\fR selects Kitty, Sixel or truecolor blocks.
+.TP
+.B \-\-pdf\-preview manual|auto|off
 PDF first-page previews in the explorer: manual (press p), auto (files up to
 10 MiB after a short delay), or off.
 .TP
@@ -63,16 +88,25 @@ PDF first-page previews in the explorer: manual (press p), auto (files up to
 Interactive picker; accepted paths are printed to stdout and the UI uses stderr.
 .SH FILTERING
 .TP
+.B \-a, \-\-all | \-A, \-\-almost\-all
+Include entries whose names begin with a dot. Unlike \fBls\fR, the \fB.\fR and
+\fB..\fR entries are never listed.
+.TP
+.B \-\-depth N
+Maximum traversal depth for tree, visual, heatmap, recursive, find and compare
+views; 0 means unlimited.
+.TP
 .B \-\-ignore GLOB
-Repeatable base-name or root-relative glob.
+Repeatable base-name or root-relative glob. Bare names match at any depth;
+patterns with \fB/\fR are root-relative; \fB**\fR crosses directories.
 .TP
 .B \-\-exclude GLOB
 Alias for \-\-ignore.
 .TP
-.B \-\-git-ignore
+.B \-\-git\-ignore
 Honor .gitignore files from the listing root downward.
 .TP
-.B \-\-include-cloud
+.B \-\-include\-cloud
 Scan iCloud Drive, \fB~/Library/CloudStorage\fR (including CloudMounter),
 Dropbox, Google Drive and OneDrive. Recursive views skip these paths by
 default because provider reads can block; naming one as the root always
@@ -80,77 +114,123 @@ scans it.
 .TP
 .B \-\-only all|dirs|files
 Flat-listing result filter.
+.TP
+.B \-0, \-\-print0
+Separate find, choose and grep paths with NUL bytes for scripts. For find it
+forces path output; for grep it implies \fB\-\-files\-with\-matches\fR. It cannot
+be combined with \-\-json.
+.TP
+.B \-q, \-\-quiet
+Suppress non-fatal warnings. Truncation and hard errors are still reported.
 .SH PRESENTATION
 .TP
 .B \-\-theme NAME|PATH
 Built-in theme, user theme ID, or a YAML theme path.
 .TP
-.B \-\-icons auto|always|never, \-\-no-icons
+.B \-\-icons auto|always|never, \-\-no\-icons
 Nerd Font icons.
 .TP
-.B \-\-color auto|always|never, \-\-no-color
+.B \-\-color auto|always|never, \-\-no\-color
 Color profile selection. Honors NO_COLOR.
 .TP
 .B \-F, \-\-classify
-Append ls-style type suffixes.
+Append ls-style type suffixes. Executable files do not get the \fBls\fR
+asterisk; directories, links, sockets and FIFOs get \fB/\fR, \fB@\fR, \fB=\fR
+and \fB|\fR.
+.TP
+.B \-\-no\-classify
+Never append type suffixes. With \fBclassify: auto\fR, suffixes appear when
+icons are unavailable, including piped output.
 .TP
 .B \-\-hyperlink auto|always|never
 OSC 8 file links around names.
 .TP
-.B \-\-time-style STYLE, \-\-full-time
+.B \-\-time\-style STYLE, \-\-full\-time
 Long-view timestamps: default, iso, long-iso, full-iso, long, relative, +FORMAT.
 .TP
-.B \-u, \-\-access-time | \-c, \-\-change-time
+.B \-u, \-\-access\-time | \-c, \-\-change\-time
 Long view shows access time or inode change time instead of modification time.
 .TP
-.B \-\-quoting-style literal|shell|shell-escape|c|escape
+.B \-\-quoting\-style literal|shell|shell\-escape|c|escape
 Quote names that contain spaces or control characters.
 .TP
-.B \-\-block-size SIZE, \-k, \-\-si
+.B \-h, \-\-human\-readable
+Accepted for \fBls\fR compatibility. Sizes are already human-readable, so this
+is a no-op. It is not the help flag; use \fB\-\-help\fR for help.
+.TP
+.B \-\-block\-size SIZE, \-k, \-\-si
 Round sizes to SIZE blocks (e.g. 1K, 1M), use 1024-byte blocks (\-k), or decimal
 SI units (\-\-si).
 .TP
-.B \-\-ls-colors auto|always|never
+.B \-\-width N
+Output width in columns; 0 selects the terminal width.
+.TP
+.B \-\-ls\-colors auto|always|never
 Color names from the LS_COLORS environment variable.
 .TP
 .B \-\-pager never|auto|always
 Page long output through $PAGER (default less \-R). The default is never;
 auto pages only on a terminal when the listing is taller than the screen.
 .TP
-.B \-\-no-pager
+.B \-\-no\-pager
 Disable paging (same as \-\-pager=never).
 .TP
-.B \-\-meta-color theme|text
+.B \-\-meta\-color theme|text
 Long metadata colors: theme roles or the body-text color.
 .TP
-.B \-\-inode, \-\-links, \-\-blocks, \-\-total
+.B \-i, \-\-inode, \-\-links, \-\-blocks, \-\-total
 Extra long-view columns and a per-section total.
+.TP
+.B \-n, \-\-numeric\-owner
+Show numeric UID/GID instead of names; implies \-\-long.
+.TP
+.B \-\-no\-owner
+Hide the owner and group columns in long views.
+.TP
+.B \-\-size\-color
+Paint sizes relative to the largest file; implies \-\-long.
+.TP
+.B \-\-bars
+Show six-cell size bars in long views; implies \-\-long.
 .SH ORDERING
 .TP
 .B \-\-sort KEYS
-Comma-separated keys: name, size, time, ctime, birthtime, type, ext, none.
+Comma-separated keys: name, size, time, ctime, birthtime, atime, type, ext,
+none. Later keys break ties; name breaks remaining ties.
 .TP
-.B \-S, \-\-sort-size
+.B \-S, \-\-sort\-size
 Sort by size, largest first (like \fBls \-S\fR).
 .TP
-.B \-t, \-\-sort-time
+.B \-t, \-\-sort\-time
 Sort by modification time, newest first (like \fBls \-t\fR). With \-u or \-c,
 sort by access or change time instead.
 .TP
-.B \-r, \-\-reverse, \-\-dirs-first
-Reverse the order or group directories first. \-S and \-t sort in descending
-order, so \-r flips them to smallest/oldest first. \-S, \-t and \-\-sort are
-mutually exclusive.
+.B \-r, \-\-reverse
+Reverse the order. \-S and \-t sort in descending order, so \-r flips them to
+smallest/oldest first.
+.TP
+.B \-\-dirs\-first, \-\-group\-directories\-first
+List directories before files.
 .TP
 .B \-x, \-\-across
 Fill grid rows left-to-right instead of down columns (like \fBls \-x\fR).
 Ignored by non-grid layouts.
 .SH SUBCOMMANDS
 .TP
+.B explore [path]
+Full-screen explorer. Supports \fB\-\-all\fR, \fB\-\-sort\fR, \fB\-\-choose\fR,
+\fB\-\-images\fR, \fB\-\-pdf\-preview\fR and \fB\-\-ignore\fR/\fB\-\-git\-ignore\fR. The tree is
+loaded lazily; enter opens a directory as the new root, arrows expand and
+collapse, \fB/\fR fuzzy-filters loaded nodes and \fBctrl+f\fR finds across the
+tree. \fBH\fR toggles hidden entries, \fBf\fR cycles the type filter, \fBs\fR
+cycles sort, space selects and \fBy\fR copies paths via OSC 52. With
+\-\-choose the UI is drawn on stderr and the accepted paths are printed to
+stdout.
+.TP
 .B themes [\-\-json] [\-\-verbose]
 List built-in and user themes. \-\-verbose prints every role and contrast warnings.
 .TP
-.B theme use <id|path> [\-\-dry-run] | current | preview <id|path>
+.B theme use <id|path> [\-\-dry\-run] | current | preview <id|path>
 Write or inspect the default theme; preview renders a sample listing.
 Comments are preserved and the write is atomic; \fBLSDX_THEME\fR still
 overrides the file.
@@ -166,14 +246,66 @@ Create or remove a user-level short command name in $XDG_BIN_HOME or
 ~/.local/bin. Packages do not install short names globally.
 .TP
 .B find <query> [path...]
-Recursive search; same as \fB\-\-find\fR. Supports \fB\-\-mode\fR,
-\fB\-\-format\fR, \fB\-\-limit\fR, \fB\-\-fast\fR, \fB\-\-include-cloud\fR,
-\fB\-\-ignore\fR, \fB\-\-git-ignore\fR, \fB\-\-only\fR and \fB\-\-depth\fR.
-Cloud-sync directories are skipped by default; \fB\-\-include-cloud\fR opts
+Recursive name search; same as \fB\-\-find\fR. Supports \fB\-\-mode\fR,
+\fB\-\-format\fR, \fB\-\-limit\fR, \fB\-\-fast\fR, \fB\-\-include\-cloud\fR,
+\fB\-\-ignore\fR, \fB\-\-git\-ignore\fR, \fB\-\-only\fR, \fB\-\-print0\fR,
+\fB\-\-json\fR and \fB\-\-depth\fR.
+A query with recognized fields uses the DSL: \fBext:\fR, \fBsize:\fR,
+\fBmtime:\fR, \fBpath:\fR and \fBtype:\fR, with a leading \fB\-\fR to negate
+a term. Examples: \fBfind 'ext:go size:>1M \-path:vendor type:file'\fR and
+\fBfind 'mtime:<7d path:src'\fR. Size uses B/K/M/G/T; mtime uses s/m/h/d/w.
+Size and mtime are only collected when the query uses them. An explicit
+non-auto \fB\-\-mode\fR treats the query literally instead.
+Cloud-sync directories are skipped by default; \fB\-\-include\-cloud\fR opts
 back in.
+.TP
+.B view <file>
+Preview one file; accepts \fB\-\-lines\fR, \fB\-\-max\-lines\fR, \fB\-\-page\fR,
+\fB\-\-output\fR, \fB\-\-json\fR, \fB\-\-syntax\fR, \fB\-\-type\fR,
+\fB\-\-images\fR, \fB\-\-width\fR and \fB\-\-height\fR. Text is sanitised and
+syntax-highlighted by the embedded lexer; Markdown is rendered,
+JSON/YAML/TOML are pretty-printed, CSV becomes a table. Images use Kitty,
+Sixel or truecolor blocks; PDFs render page one by default (\fB\-\-page N\fR);
+zip/tar archives list without extraction; audio and video show metadata from
+ffprobe or macOS mdls. Binary data is shown as a hex dump. \fB\-\-output PATH\fR
+writes a PNG for images, PDFs and video thumbnails (or an audio waveform with
+ffmpeg), and \fB\-\-json\fR emits metadata. Text supports \fB\-\-lines A:B\fR,
+\fB\-\-max\-lines N\fR, \fB\-\-numbers\fR (plain text only) and
+\fB\-\-no\-pager\fR. Long text pages automatically on a terminal;
+\fB\-\-pager\fR forces it. \fB\-\-syntax auto|on|off\fR controls highlighting
+and \fB\-\-type auto|text|image|pdf|archive|audio|video|binary\fR forces the
+handler. \fB\-\-images\fR, \fB\-\-width\fR and \fB\-\-height\fR override the
+terminal backend and size. The \fB\-\-theme\fR, \fB\-\-color\fR and
+\fB\-\-no\-color\fR flags apply to text and raster output.
+.TP
+.B grep <pattern> [path...]
+Search file contents with ripgrep (the \fBrg\fR executable must be on PATH);
+also available as \fBlsdx rg\fR. Patterns are regular expressions by default;
+\fB\-\-fixed\-strings\fR searches literal text. Supports \fB\-\-glob\fR
+(\fB\-g\fR), \fB\-\-iglob\fR, \fB\-\-ignore\fR (\fB\-\-exclude\fR), \fB\-\-git\-ignore\fR,
+\fB\-\-no\-ignore\fR, \fB\-\-hidden\fR, \fB\-\-fast\fR, \fB\-\-depth\fR,
+\fB\-\-include\-cloud\fR, context (\fB\-A\fR/\fB\-B\fR/\fB\-C\fR), case modes
+(\fB\-i\fR/\fB\-s\fR/\fB\-S\fR), \fB\-\-max\-count\fR, \fB\-\-limit\fR,
+\fB\-\-files\-with\-matches\fR (\fB\-l\fR), \fB\-\-count\fR (\fB\-c\fR),
+\fB\-\-print0\fR and \fB\-\-json\fR. The default output is path:line:text;
+context lines use dashes. Exit status is 0 for matches, 1 for none and 2 for an
+error. The regular listing \fB\-\-theme\fR, \fB\-\-color\fR and
+\fB\-\-no\-color\fR flags apply to text output.
 .TP
 .B completion shell
 Generate shell completion.
+.SH GENERAL
+.TP
+.B \-\-config PATH
+Configuration file (default ~/.config/lsdx/config.yaml or
+$XDG_CONFIG_HOME/lsdx/config.yaml).
+.TP
+.B \-\-help
+Show help. The short \fB\-h\fR flag is not help; it is the ls-compatible
+human-readable no-op.
+.TP
+.B \-\-version
+Show version, commit and build date.
 .SH FILES
 .TP
 .I ~/.config/lsdx/config.yaml
@@ -187,15 +319,26 @@ Optional user-level alias created by \fBlsdx alias install\fR.
 .SH EXAMPLES
 .EX
 lsdx \-la
-lsdx \-l \-u \-\-time-style=iso
+lsdx \-alh
+lsdx \-li
+lsdx \-1 \-\-no\-classify
+lsdx \-l \-u \-\-time\-style=iso
 lsdx \-R
 lsdx \-lR \-\-sort=size
 lsdx \-\-compare old/ new/
 lsdx \-\-watch ~/build
 lsdx \-\-tree \-\-depth 3 src
 lsdx \-\-heatmap \-\-ignore node_modules
+lsdx \-\-json
 lsdx / \-\-find Cryptex.dmg
-lsdx \-\-find '*.dmg' \-\-find-format path
+lsdx \-\-find '*.dmg' \-\-find\-format path
+lsdx find 'ext:go size:>1M \-path:vendor type:file'
+lsdx find 'mtime:<7d path:src' \-\-json
+lsdx grep TODO src
+lsdx grep \-i 'func main' \-\-glob '*.go'
+lsdx grep \-l \-\-print0 TODO . | xargs \-0 ls \-l
+lsdx view README.md
+lsdx explore
 lsdx \-\-theme ./forest.yaml
 lsdx theme preview nord
 lsdx themes \-\-verbose
@@ -204,12 +347,14 @@ lsdx config check
 lsdx alias install lsx
 .EE
 .SH EXIT STATUS
-0 on success (warnings included), 1 for a runtime failure, 2 for usage or
-configuration errors, 130 when interrupted.
+0 on success (warnings included), 1 for a runtime failure or a grep search
+with no matches, 2 for usage or configuration errors, 130 when interrupted.
 .SH SEE ALSO
 .BR ls (1),
 .BR find (1),
-.BR git-status (1)
+.BR grep (1),
+.BR rg (1),
+.BR git\-status (1)
 .PP
 Full documentation: /usr/share/doc/lsdx/ and
 https://github.com/devinatencio/lsdx

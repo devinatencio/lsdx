@@ -1,6 +1,7 @@
 package explorer
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -330,6 +331,52 @@ func TestScrollPreview(t *testing.T) {
 	}
 }
 
+func TestScrollPreviewKeys(t *testing.T) {
+	m := testModel(t)
+	load(m, file("a"))
+	lines := make([]string, 100)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("line %d", i)
+	}
+	m.preview = previewState{path: "/root/a", requested: true, lines: lines}
+
+	m.handleKey(key{name: "ctrl+d"})
+	afterDown := m.preview.offset
+	if afterDown == 0 {
+		t.Fatal("ctrl+d did not scroll the preview")
+	}
+	m.handleKey(key{name: "ctrl+u"})
+	if m.preview.offset >= afterDown {
+		t.Fatalf("ctrl+u offset=%d after down=%d", m.preview.offset, afterDown)
+	}
+	before := m.preview.offset
+	m.handleKey(key{name: "J"})
+	if m.preview.offset != before+1 {
+		t.Fatalf("J offset=%d want %d", m.preview.offset, before+1)
+	}
+	m.handleKey(key{name: "K"})
+	if m.preview.offset != before {
+		t.Fatalf("K offset=%d want %d", m.preview.offset, before)
+	}
+}
+
+func TestPreviewScrollHint(t *testing.T) {
+	m := testModel(t)
+	load(m, file("a"))
+	lines := make([]string, 100)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("line %d", i)
+	}
+	m.preview = previewState{path: "/root/a", requested: true, lines: lines}
+	if out := m.render(); !strings.Contains(out, "[ ] scroll") {
+		t.Fatalf("scroll hint missing:\n%s", out)
+	}
+	m.preview.lines = []string{"short"}
+	if out := m.render(); strings.Contains(out, "[ ] scroll") {
+		t.Fatalf("scroll hint shown for a short preview:\n%s", out)
+	}
+}
+
 func TestRenderLayout(t *testing.T) {
 	m := testModel(t)
 	load(m, dir("src"), exec("run.sh"), file("readme.md"))
@@ -425,7 +472,7 @@ func TestHelpOverlay(t *testing.T) {
 	load(m, file("a"))
 	m.handleKey(key{name: "?"})
 	out := m.render()
-	if !strings.Contains(out, "LSDX explorer") || !strings.Contains(out, "copy absolute") {
+	if !strings.Contains(out, "LSDX explorer") || !strings.Contains(out, "copy absolute") || !strings.Contains(out, "open in default app") {
 		t.Fatalf("help missing:\n%s", out)
 	}
 	m.handleKey(key{name: "?"})

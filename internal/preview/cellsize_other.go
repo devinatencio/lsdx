@@ -1,5 +1,5 @@
 //go:build !linux && !darwin
 
-package explorer
+package preview
 
 func queryCellPixels() (int, int) { return 8, 16 }

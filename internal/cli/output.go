@@ -48,7 +48,26 @@ const puaPrintable = "E000-F8FF:p,F0000-FFFFD:p,100000-10FFFD:p"
 
 // pagerEnv adds the Nerd Font ranges to the pager environment. An explicit
 // LESSUTFCHARDEF is left alone: the user has taken over character classes.
-func pagerEnv(env []string) []string {
+func pagerEnv(w io.Writer, env []string) []string {
+	// A stale COLUMNS from the shell makes less wrap incorrectly. Drop it and
+	// use the terminal's real size when we can see it.
+	filtered := env[:0]
+	for _, e := range env {
+		if strings.HasPrefix(e, "COLUMNS=") || strings.HasPrefix(e, "LINES=") {
+			continue
+		}
+		filtered = append(filtered, e)
+	}
+	env = filtered
+	if f, ok := w.(*os.File); ok && term.IsTTY(f) {
+		e := term.Detect(f)
+		if e.Width > 0 {
+			env = append(env, fmt.Sprintf("COLUMNS=%d", e.Width))
+		}
+		if e.Height > 0 {
+			env = append(env, fmt.Sprintf("LINES=%d", e.Height))
+		}
+	}
 	for _, e := range env {
 		if strings.HasPrefix(e, "LESSUTFCHARDEF=") {
 			return env
@@ -77,7 +96,7 @@ func runPager(spec string, data []byte, w io.Writer) (bool, error) {
 	cmd.Stdin = bytes.NewReader(data)
 	cmd.Stdout = w
 	cmd.Stderr = os.Stderr
-	cmd.Env = pagerEnv(os.Environ())
+	cmd.Env = pagerEnv(w, os.Environ())
 	if err := cmd.Run(); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {

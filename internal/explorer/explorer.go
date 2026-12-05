@@ -120,6 +120,8 @@ type Model struct {
 	preview      previewState
 	previewToken int
 	pdfCancel    context.CancelFunc
+	pdfPath      string
+	pdfPage      int
 	images       map[string]image.Image
 	imageOrder   []string
 	imageProto   ImagesMode
@@ -234,6 +236,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, tea.Raw(msg.seq)
+	case execDoneMsg:
+		if msg.err != nil {
+			m.statusMsg = "external command: " + msg.err.Error()
+		}
+		return m, nil
 	}
 	return m, nil
 }

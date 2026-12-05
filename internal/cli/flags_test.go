@@ -1198,6 +1198,50 @@ func TestResolveFind(t *testing.T) {
 		t.Fatalf("invalid regex: want usage error, got %v", err)
 	}
 
+	// The query DSL is opt-in by field and only asks for the metadata it uses.
+	f = baseFlags()
+	f.find = "ext:go path:src type:file"
+	o, err = resolve(f, changedSet("find"), config.Defaults(), pipeEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.findQuery == nil || o.needs != 0 {
+		t.Fatalf("name-only DSL: query=%v needs=%d", o.findQuery, o.needs)
+	}
+	f = baseFlags()
+	f.find = "size:>1M"
+	o, err = resolve(f, changedSet("find"), config.Defaults(), pipeEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.findQuery == nil || o.needs != entry.NeedSize {
+		t.Fatalf("size DSL needs=%d", o.needs)
+	}
+	f = baseFlags()
+	f.find = "size:>1K mtime:<7d"
+	o, err = resolve(f, changedSet("find"), config.Defaults(), pipeEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.needs != entry.NeedSize|entry.NeedMtime {
+		t.Fatalf("size+mtime needs=%d", o.needs)
+	}
+	f = baseFlags()
+	f.find = "ext:go"
+	f.findMode = "literal"
+	o, err = resolve(f, changedSet("find", "find-mode"), config.Defaults(), pipeEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.findQuery != nil || o.findMode != findSubstring {
+		t.Fatalf("literal escape: query=%v mode=%v", o.findQuery, o.findMode)
+	}
+	f = baseFlags()
+	f.find = "size:>1X"
+	if _, err := resolve(f, changedSet("find"), config.Defaults(), pipeEnv(), nil); err == nil || !IsUsage(err) {
+		t.Fatalf("invalid DSL: want usage error, got %v", err)
+	}
+
 	f = baseFlags()
 	f.find = "cryptex"
 	f.findLimit = 100
@@ -1272,6 +1316,28 @@ func TestResolveFind(t *testing.T) {
 	f.findMode = "fuzzy"
 	if _, err := resolve(f, changedSet("find-mode"), config.Defaults(), pipeEnv(), nil); err == nil || !IsUsage(err) {
 		t.Fatalf("--find-mode alone: want usage error, got %v", err)
+	}
+
+	f = baseFlags()
+	f.find = "cryptex"
+	f.print0 = true
+	o, err = resolve(f, changedSet("find", "print0"), config.Defaults(), pipeEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !o.print0 || o.findFormat != findFormatPath {
+		t.Fatalf("print0=%v format=%v", o.print0, o.findFormat)
+	}
+	f = baseFlags()
+	f.find = "cryptex"
+	f.print0, f.json = true, true
+	if _, err := resolve(f, changedSet("find", "print0", "json"), config.Defaults(), pipeEnv(), nil); err == nil || !IsUsage(err) {
+		t.Fatalf("--print0 --json: want usage error, got %v", err)
+	}
+	f = baseFlags()
+	f.print0 = true
+	if _, err := resolve(f, changedSet("print0"), config.Defaults(), pipeEnv(), nil); err == nil || !IsUsage(err) {
+		t.Fatalf("--print0 alone: want usage error, got %v", err)
 	}
 
 	for _, mut := range []func(*flagValues){

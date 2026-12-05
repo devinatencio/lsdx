@@ -3,6 +3,9 @@
 LSDX ships in phases. A phase is done only when its exit criteria pass in CI on
 Linux and macOS, not when the code compiles.
 
+**Next cycle:** see [PLAN-1.2.md](PLAN-1.2.md) for the 1.2 → 2.0 plan
+(`lsx view`, content search, safe actions, archives and richer previews).
+
 ## Phase 1 — Foundation ✅
 
 Scanner, domain model, grid / one-line / long / tree / JSON layouts, themes,
@@ -80,7 +83,17 @@ is entered and restored on quit.
 **Exit:** v1.0 tag, signed binaries for linux/amd64, linux/arm64, darwin/amd64,
 darwin/arm64; `govulncheck` clean; docs complete.
 
+## Phase 7 — Viewer (in progress)
+
+- `lsx view` for text, images, PDFs and binary files
+- shared `internal/preview` renderer
+- optional `bat` syntax highlighting
+- explorer `o`/`e` open/edit actions
+- NUL-delimited `find --print0` and `--choose --print0`
+
+See [PLAN-1.2.md](PLAN-1.2.md) for the full 1.2 → 2.0 sequence.
+
 ## Deliberately not planned
 
-Plugins, remote/SSH listings, file management, watch mode, syntax highlighting,
-i18n, Windows-first polish.
+Plugins, remote/SSH listings, watch mode, i18n, Windows-first polish.
+Syntax highlighting and opt-in file management were moved into the 1.2+ plan.

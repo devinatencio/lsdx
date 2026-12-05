@@ -73,3 +73,13 @@ func TestWidthNamed(t *testing.T) {
 		t.Fatalf("default height=%d", h)
 	}
 }
+
+func TestParseWindowSize(t *testing.T) {
+	w, h, ok := parseWindowSize([]byte("\x1b[8;40;120t"))
+	if !ok || w != 120 || h != 40 {
+		t.Fatalf("w=%d h=%d ok=%v", w, h, ok)
+	}
+	if _, _, ok := parseWindowSize([]byte("nope")); ok {
+		t.Fatal("bad response parsed")
+	}
+}

@@ -74,6 +74,7 @@ Requires a terminal on stdin and stdout (stderr for --choose).`,
 	fs.StringVar(&f.images, "images", "auto", "image previews: auto, blocks, kitty, sixel")
 	fs.StringVar(&f.pdfPreview, "pdf-preview", "manual", "PDF previews: manual, auto, off")
 	fs.BoolVar(&f.choose, "choose", false, "pick paths: print the selection to stdout")
+	fs.BoolVarP(&f.print0, "print0", "0", false, "separate chosen paths with NUL")
 	fs.StringArrayVar(&f.ignore, "ignore", nil, "ignore glob (repeatable): base name or root-relative path")
 	fs.StringArrayVar(&f.ignore, "exclude", nil, "alias for --ignore (repeatable)")
 	fs.BoolVar(&f.gitIgnore, "git-ignore", false, "honor .gitignore files from the explorer root (read-only)")

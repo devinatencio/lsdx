@@ -1,9 +1,13 @@
 package tests
 
 import (
+	"archive/zip"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -93,6 +97,24 @@ func fixture(t *testing.T) string {
 func write(t *testing.T, path, data string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeTestPNG(t *testing.T, path string, w, h int) {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.SetRGBA(x, y, color.RGBA{uint8(x * 10), uint8(y * 10), 120, 255})
+		}
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, img); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -296,6 +318,7 @@ func TestExitCodes(t *testing.T) {
 		{"images alone", []string{"--images", "kitty"}, 2},
 		{"images invalid", []string{"--interactive", "--images", "bogus"}, 2},
 		{"across long", []string{"-alx", "--color=never"}, 0},
+		{"human readable alias", []string{"-alh", "--color=never"}, 0},
 		{"conflicting views", []string{"--heatmap", "--git"}, 2},
 		{"conflicting layouts", []string{"--tree", "-1"}, 2},
 		{"visual+long", []string{"--visual", "--long"}, 2},
@@ -1195,6 +1218,15 @@ func TestTimeStyleAndColumns(t *testing.T) {
 		t.Fatalf("columns lost names:\n%s", r.stdout)
 	}
 
+	// -i is the ls-compatible inode shorthand.
+	r = run(t, dir, nil, "-li", "--color=never", "--icons=never")
+	if r.code != 0 {
+		t.Fatalf("-li: code=%d err=%s", r.code, r.stderr)
+	}
+	if !regexp.MustCompile(`(?m)^\d+ -`).MatchString(r.stdout) {
+		t.Fatalf("-li did not render an inode column:\n%s", r.stdout)
+	}
+
 	r = run(t, dir, nil, "-l", "--total", "--color=never", "--icons=never")
 	if !strings.HasPrefix(r.stdout, "total ") {
 		t.Fatalf("total line missing:\n%s", r.stdout)
@@ -1414,6 +1446,263 @@ func TestFindCommand(t *testing.T) {
 	r = run(t, dir, nil, "--find", "x", "--tree")
 	if r.code != 2 {
 		t.Fatalf("find conflict: code=%d err=%q", r.code, r.stderr)
+	}
+}
+
+func TestGrepCommand(t *testing.T) {
+	if _, err := exec.LookPath("rg"); err != nil {
+		t.Skip("ripgrep (rg) is not installed")
+	}
+	dir := t.TempDir()
+	mk := func(rel string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk("src/a.go")
+	mk("src/b.md")
+	mk("vendor/c.go")
+	mk("plain.txt")
+	write(t, filepath.Join(dir, "src", "a.go"), "package main\nfunc main() {}\n// TODO fix\n")
+	write(t, filepath.Join(dir, "src", "b.md"), "# Func main\nfunc main in prose\n")
+	write(t, filepath.Join(dir, "vendor", "c.go"), "package vendor\nfunc main() {}\n")
+	write(t, filepath.Join(dir, "plain.txt"), "a.b\naxb\n")
+	write(t, filepath.Join(dir, ".hidden.txt"), "func main hidden\n")
+
+	// Default: regex, path:line:text, hidden skipped, vendor included unless ignored.
+	r := run(t, dir, nil, "grep", "func main", ".")
+	if r.code != 0 {
+		t.Fatalf("grep: code=%d err=%s", r.code, r.stderr)
+	}
+	if !strings.Contains(r.stdout, "./src/a.go:2:func main") || !strings.Contains(r.stdout, "./src/b.md:2:func main") {
+		t.Fatalf("grep output:\n%s", r.stdout)
+	}
+	if strings.Contains(r.stdout, ".hidden.txt") {
+		t.Fatalf("hidden file leaked:\n%s", r.stdout)
+	}
+	if !strings.Contains(r.stdout, "./vendor/c.go:2:func main") {
+		t.Fatalf("vendor should be searched by default:\n%s", r.stdout)
+	}
+
+	// Case modes and fixed strings.
+	r = run(t, dir, nil, "grep", "-i", "FUNC MAIN", ".")
+	if !strings.Contains(r.stdout, "./src/a.go:2:func main") || !strings.Contains(r.stdout, "./src/b.md:1:# Func main") {
+		t.Fatalf("case-insensitive grep:\n%s", r.stdout)
+	}
+	r = run(t, dir, nil, "grep", "FUNC MAIN", ".")
+	if r.code != 1 || strings.TrimSpace(r.stdout) != "" {
+		t.Fatalf("case-sensitive no-match: code=%d out=%q", r.code, r.stdout)
+	}
+	r = run(t, dir, nil, "grep", "-F", "a.b", "plain.txt")
+	if !strings.Contains(r.stdout, "a.b") || strings.Contains(r.stdout, "axb") {
+		t.Fatalf("fixed-string grep:\n%s", r.stdout)
+	}
+	r = run(t, dir, nil, "grep", "a.b", "plain.txt")
+	if !strings.Contains(r.stdout, "a.b") || !strings.Contains(r.stdout, "axb") {
+		t.Fatalf("regex dot should match both:\n%s", r.stdout)
+	}
+
+	// Globs and ignores.
+	r = run(t, dir, nil, "grep", "--glob", "*.go", "func main", ".")
+	if !strings.Contains(r.stdout, "./src/a.go") || !strings.Contains(r.stdout, "./vendor/c.go") || strings.Contains(r.stdout, "./src/b.md") {
+		t.Fatalf("glob grep:\n%s", r.stdout)
+	}
+	r = run(t, dir, nil, "grep", "--ignore", "vendor", "func main", ".")
+	if strings.Contains(r.stdout, "vendor/c.go") {
+		t.Fatalf("ignored path leaked:\n%s", r.stdout)
+	}
+	r = run(t, dir, nil, "grep", "--hidden", "func main", ".")
+	if !strings.Contains(r.stdout, ".hidden.txt") {
+		t.Fatalf("--hidden did not search dotfiles:\n%s", r.stdout)
+	}
+
+	// Context uses dashes for non-matching lines.
+	r = run(t, dir, nil, "grep", "-C", "1", "TODO", "src/a.go")
+	if !strings.Contains(r.stdout, "src/a.go-2-func main") || !strings.Contains(r.stdout, "src/a.go:3:// TODO fix") {
+		t.Fatalf("context grep:\n%s", r.stdout)
+	}
+
+	// File lists and counts.
+	r = run(t, dir, nil, "grep", "-l", "func main", ".")
+	if strings.Contains(r.stdout, ":2:") || !strings.Contains(r.stdout, "./src/a.go") {
+		t.Fatalf("files-with-matches:\n%s", r.stdout)
+	}
+	r = run(t, dir, nil, "rg", "-c", "func main", "src/a.go")
+	if got := strings.TrimSpace(r.stdout); got != "src/a.go:1" {
+		t.Fatalf("count=%q", got)
+	}
+	r = run(t, dir, nil, "grep", "-l", "--print0", "func main", ".")
+	if !strings.Contains(r.stdout, "./src/a.go\x00") || strings.Contains(r.stdout, "\n") {
+		t.Fatalf("print0 output=%q", r.stdout)
+	}
+
+	// JSON is stable and includes submatches.
+	r = run(t, dir, nil, "grep", "--json", "func main", "src/a.go")
+	if r.code != 0 {
+		t.Fatalf("grep json: code=%d err=%s", r.code, r.stderr)
+	}
+	var doc struct {
+		SchemaVersion int    `json:"schema_version"`
+		Query         string `json:"query"`
+		Mode          string `json:"mode"`
+		Case          string `json:"case"`
+		Files         []string
+		Counts        []struct {
+			Path  string `json:"path"`
+			Count int    `json:"count"`
+		}
+		Matches []struct {
+			Path       string `json:"path"`
+			LineNumber int    `json:"line_number"`
+			Text       string `json:"text"`
+			Submatches []struct {
+				Start int `json:"start"`
+				End   int `json:"end"`
+			} `json:"submatches"`
+		} `json:"matches"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil {
+		t.Fatalf("grep json: %v\n%s", err, r.stdout)
+	}
+	if doc.SchemaVersion != 1 || doc.Query != "func main" || doc.Mode != "regex" || doc.Case != "sensitive" {
+		t.Fatalf("grep doc=%+v", doc)
+	}
+	if len(doc.Matches) != 1 || doc.Matches[0].LineNumber != 2 || doc.Matches[0].Submatches[0].Start != 0 {
+		t.Fatalf("grep matches=%+v", doc.Matches)
+	}
+
+	// A global limit stops the search and marks the document truncated.
+	r = run(t, dir, nil, "grep", "--json", "--limit", "1", "func main", ".")
+	if r.code != 0 || !strings.Contains(r.stdout, `"truncated":true`) || !strings.Contains(r.stdout, `"line_number":2`) {
+		t.Fatalf("limit json: code=%d out=%q", r.code, r.stdout)
+	}
+
+	// No match is exit 1 with no text, but JSON still emits its document.
+	r = run(t, dir, nil, "grep", "definitely-absent", ".")
+	if r.code != 1 || strings.TrimSpace(r.stdout) != "" || strings.TrimSpace(r.stderr) != "" {
+		t.Fatalf("no-match: code=%d out=%q err=%q", r.code, r.stdout, r.stderr)
+	}
+	r = run(t, dir, nil, "grep", "--json", "definitely-absent", ".")
+	if r.code != 1 || !strings.Contains(r.stdout, `"matches":[]`) {
+		t.Fatalf("no-match json: code=%d out=%q", r.code, r.stdout)
+	}
+
+	// A bad regex is an rg error: exit 2, message on stderr.
+	r = run(t, dir, nil, "grep", "[", ".")
+	if r.code != 2 || !strings.Contains(r.stderr, "regex parse error") {
+		t.Fatalf("invalid regex: code=%d err=%q", r.code, r.stderr)
+	}
+
+	// A missing engine is a clear error, not a silent empty result.
+	r = run(t, dir, []string{"LSDX_RG=definitely-not-a-real-rg-binary"}, "grep", "x", ".")
+	if r.code != 1 || !strings.Contains(r.stderr, "not found on PATH") {
+		t.Fatalf("missing engine: code=%d err=%q", r.code, r.stderr)
+	}
+
+	// Conflicting output modes are usage errors.
+	r = run(t, dir, nil, "grep", "--json", "--print0", "x", ".")
+	if r.code != 2 {
+		t.Fatalf("json+print0: code=%d err=%q", r.code, r.stderr)
+	}
+}
+
+func TestFindQueryDSL(t *testing.T) {
+	dir := t.TempDir()
+	for _, d := range []string{"src", "vendor"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, filepath.Join(dir, "src", "main.go"), "package main\n")
+	write(t, filepath.Join(dir, "src", "README.md"), "# readme\n")
+	write(t, filepath.Join(dir, "vendor", "lib.go"), "package vendor\n")
+	write(t, filepath.Join(dir, "big.bin"), strings.Repeat("x", 4096))
+	write(t, filepath.Join(dir, "old.txt"), "old\n")
+	old := time.Now().Add(-30 * 24 * time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, "old.txt"), old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	r := run(t, dir, nil, "find", "ext:go", ".")
+	if r.code != 0 {
+		t.Fatalf("ext:go: code=%d err=%s", r.code, r.stderr)
+	}
+	if !strings.Contains(r.stdout, "src/main.go") || !strings.Contains(r.stdout, "vendor/lib.go") || strings.Contains(r.stdout, "README.md") {
+		t.Fatalf("ext:go output:\n%s", r.stdout)
+	}
+
+	r = run(t, dir, nil, "find", "ext:go -path:vendor", ".")
+	if !strings.Contains(r.stdout, "src/main.go") || strings.Contains(r.stdout, "vendor/lib.go") {
+		t.Fatalf("negated path output:\n%s", r.stdout)
+	}
+
+	r = run(t, dir, nil, "find", "ext:go main", ".")
+	if !strings.Contains(r.stdout, "src/main.go") || strings.Contains(r.stdout, "vendor/lib.go") {
+		t.Fatalf("bare term output:\n%s", r.stdout)
+	}
+
+	r = run(t, dir, nil, "find", "size:>1K type:file", ".")
+	if !strings.Contains(r.stdout, "big.bin") || strings.Contains(r.stdout, "main.go") {
+		t.Fatalf("size output:\n%s", r.stdout)
+	}
+
+	r = run(t, dir, nil, "find", "mtime:<1d type:file", ".")
+	if !strings.Contains(r.stdout, "main.go") || strings.Contains(r.stdout, "old.txt") {
+		t.Fatalf("recent mtime output:\n%s", r.stdout)
+	}
+	r = run(t, dir, nil, "find", "mtime:>7d type:file", ".")
+	if !strings.Contains(r.stdout, "old.txt") || strings.Contains(r.stdout, "main.go") {
+		t.Fatalf("old mtime output:\n%s", r.stdout)
+	}
+
+	r = run(t, dir, nil, "find", "type:dir", ".")
+	if !strings.Contains(r.stdout, "src") || !strings.Contains(r.stdout, "vendor") || strings.Contains(r.stdout, "main.go") {
+		t.Fatalf("type:dir output:\n%s", r.stdout)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(r.stdout), "d") {
+		t.Fatalf("directory row should render a d mode:\n%s", r.stdout)
+	}
+
+	r = run(t, dir, nil, "find", "path:src", ".")
+	if !strings.Contains(r.stdout, "src/main.go") || !strings.Contains(r.stdout, "src/README.md") || strings.Contains(r.stdout, "vendor/lib.go") {
+		t.Fatalf("path output:\n%s", r.stdout)
+	}
+
+	r = run(t, dir, nil, "find", "ext:go", "--json", ".")
+	if r.code != 0 {
+		t.Fatalf("dsl json: code=%d err=%s", r.code, r.stderr)
+	}
+	var doc struct {
+		Mode    string `json:"mode"`
+		Query   string `json:"query"`
+		Matches []struct {
+			Path string `json:"path"`
+		} `json:"matches"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil {
+		t.Fatalf("dsl json: %v\n%s", err, r.stdout)
+	}
+	if doc.Mode != "query" || doc.Query != "ext:go" || len(doc.Matches) != 2 {
+		t.Fatalf("dsl doc=%+v", doc)
+	}
+
+	// The root --find flag form resolves the same query.
+	r = run(t, dir, nil, "--find", "ext:go", ".")
+	if !strings.Contains(r.stdout, "src/main.go") || !strings.Contains(r.stdout, "vendor/lib.go") {
+		t.Fatalf("--find dsl output:\n%s", r.stdout)
+	}
+
+	// An explicit mode opts out, so a DSL-looking string stays literal.
+	r = run(t, dir, nil, "find", "ext:go", "--mode", "literal", ".")
+	if strings.TrimSpace(r.stdout) != "" {
+		t.Fatalf("literal escape matched:\n%s", r.stdout)
+	}
+
+	// Bad field values are usage errors, not silent literal fallbacks.
+	r = run(t, dir, nil, "find", "size:>1X", ".")
+	if r.code != 2 || !strings.Contains(r.stderr, "find query") {
+		t.Fatalf("bad dsl: code=%d err=%q", r.code, r.stderr)
 	}
 }
 
@@ -1826,6 +2115,124 @@ func TestFindExclude(t *testing.T) {
 	r = run(t, dir, nil, "find", "tar.gz", ".", "--format", "path")
 	if !strings.Contains(r.stdout, "cache") {
 		t.Fatalf("without --exclude the cache should appear:\n%s", r.stdout)
+	}
+
+	r = run(t, dir, nil, "find", "tar.gz", ".", "--print0")
+	if strings.Count(r.stdout, "\x00") != 3 || strings.Contains(r.stdout, "\n") {
+		t.Fatalf("--print0 output=%q", r.stdout)
+	}
+}
+
+func TestViewCommand(t *testing.T) {
+	dir := t.TempDir()
+	textPath := filepath.Join(dir, "main.go")
+	write(t, textPath, "package main\n\nfunc main() {\n\tprintln(\"hi\")\n}\n")
+	binPath := filepath.Join(dir, "blob")
+	write(t, binPath, "abc\x00def")
+	imgPath := filepath.Join(dir, "photo.png")
+	writeTestPNG(t, imgPath, 8, 8)
+	outPath := filepath.Join(dir, "preview.png")
+
+	r := run(t, dir, nil, "view", textPath)
+	if r.code != 0 || !strings.Contains(r.stdout, "func main") {
+		t.Fatalf("view text: code=%d err=%s out=%q", r.code, r.stderr, r.stdout)
+	}
+
+	r = run(t, dir, nil, "view", "--lines", "3:4", textPath)
+	if !strings.Contains(r.stdout, "func main") || strings.Contains(r.stdout, "package main") {
+		t.Fatalf("view --lines:\n%s", r.stdout)
+	}
+
+	r = run(t, dir, nil, "view", "--json", textPath)
+	var doc struct {
+		SchemaVersion int    `json:"schema_version"`
+		Kind          string `json:"kind"`
+		Lines         int    `json:"lines"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil || doc.SchemaVersion != 1 || doc.Kind != "text" || doc.Lines != 5 {
+		t.Fatalf("view json: %v doc=%+v out=%q", err, doc, r.stdout)
+	}
+
+	r = run(t, dir, nil, "view", binPath)
+	if r.code != 0 || !strings.Contains(r.stdout, "00000000") {
+		t.Fatalf("view binary: code=%d out=%q", r.code, r.stdout)
+	}
+
+	r = run(t, dir, nil, "view", "--output", outPath, imgPath)
+	if r.code != 0 {
+		t.Fatalf("view image output: code=%d err=%s", r.code, r.stderr)
+	}
+	f, err := os.Open(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if sig := make([]byte, 8); func() bool { _, err := f.Read(sig); return err == nil }() && !strings.HasPrefix(string(sig), "\x89PNG") {
+		t.Fatalf("output is not PNG: %q", sig)
+	}
+
+	r = run(t, dir, nil, "view", imgPath)
+	if r.code == 0 || !strings.Contains(r.stderr, "terminal") {
+		t.Fatalf("piped image view: code=%d err=%q", r.code, r.stderr)
+	}
+
+	r = run(t, dir, nil, "view", "--type", "bogus", textPath)
+	if r.code != 2 {
+		t.Fatalf("bad --type: code=%d err=%q", r.code, r.stderr)
+	}
+}
+
+func TestViewStructuredAndArchive(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "a.json"), `{"b":2,"a":1}`)
+	write(t, filepath.Join(dir, "a.csv"), "name,age\nalice,30\n")
+	write(t, filepath.Join(dir, "a.md"), "# Title\n\nSome **bold** text.\n")
+
+	zipPath := filepath.Join(dir, "a.zip")
+	zf, err := os.Create(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(zf)
+	w, err := zw.Create("inside.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("hello")); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := zf.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	r := run(t, dir, nil, "view", "--color=never", filepath.Join(dir, "a.json"))
+	if !strings.Contains(r.stdout, "\"b\": 2") || !strings.HasSuffix(r.stdout, "\n") {
+		t.Fatalf("json view:\n%q", r.stdout)
+	}
+	r = run(t, dir, nil, "view", "--color=never", filepath.Join(dir, "a.csv"))
+	if !strings.Contains(r.stdout, "alice") || !strings.Contains(r.stdout, "─────") {
+		t.Fatalf("csv view:\n%s", r.stdout)
+	}
+	r = run(t, dir, nil, "view", "--color=never", filepath.Join(dir, "a.md"))
+	if !strings.Contains(r.stdout, "Title") {
+		t.Fatalf("markdown view:\n%s", r.stdout)
+	}
+	r = run(t, dir, nil, "view", "--color=never", zipPath)
+	if !strings.Contains(r.stdout, "inside.txt") {
+		t.Fatalf("zip view:\n%s", r.stdout)
+	}
+	r = run(t, dir, nil, "view", "--json", zipPath)
+	var doc struct {
+		Kind    string `json:"kind"`
+		Entries []struct {
+			Name string `json:"name"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil || doc.Kind != "archive" || len(doc.Entries) != 1 || doc.Entries[0].Name != "inside.txt" {
+		t.Fatalf("zip json: %v %+v %q", err, doc, r.stdout)
 	}
 }
 

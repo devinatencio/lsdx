@@ -27,7 +27,7 @@ func (m *Model) placePreviewCmd() tea.Cmd {
 		return m.deletePlacementCmd()
 	}
 	if m.placement.active && m.placement.proto == m.imageProto &&
-		m.placement.path == m.preview.path && m.placement.rect.equal(rect) {
+		m.placement.path == m.preview.path && m.placement.rect == rect {
 		return nil
 	}
 	if m.imageProto == ImagesSixel {
@@ -43,7 +43,7 @@ func (m *Model) placePreviewCmd() tea.Cmd {
 		return sixelPlaceCmd(m.previewToken, seq)
 	}
 	id := m.nextImageID()
-	seq, err := kittyPlace(id, m.preview.img, rect.x, rect.y, rect.w, rect.h)
+	seq, err := kittyPlace(id, m.preview.img, rect.X, rect.Y, rect.W, rect.H)
 	if err != nil {
 		m.preview.note = "image display failed: " + err.Error()
 		return nil
@@ -104,10 +104,10 @@ func (m *Model) imageRect() (imageRect, bool) {
 	}
 	fit := fitImage(m.preview.img, previewW, avail)
 	return imageRect{
-		x: listW + 3 + fit.left,
-		y: 2 + len(meta) + 1 + fit.top,
-		w: fit.cols,
-		h: fit.rows,
+		X: listW + 3 + fit.Left,
+		Y: 2 + len(meta) + 1 + fit.Top,
+		W: fit.Cols,
+		H: fit.Rows,
 	}, true
 }
 

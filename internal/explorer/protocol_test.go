@@ -156,10 +156,10 @@ func TestImageRectInsidePane(t *testing.T) {
 		t.Fatal("no rect")
 	}
 	listW := 120 * 55 / 100
-	if rect.x < listW+3 || rect.y < 3 || rect.w <= 0 || rect.h <= 0 {
+	if rect.X < listW+3 || rect.Y < 3 || rect.W <= 0 || rect.H <= 0 {
 		t.Fatalf("rect=%+v", rect)
 	}
-	if rect.x+rect.w > 120 || rect.y+rect.h > 30-2 {
+	if rect.X+rect.W > 120 || rect.Y+rect.H > 30-2 {
 		t.Fatalf("rect outside the body: %+v", rect)
 	}
 }

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -54,12 +53,26 @@ func newFindCmd() *cobra.Command {
 By default a query is literal text: it matches any base name containing it
 (case-insensitively), with exact, prefix and suffix hits scored highest. A
 query containing a slash matches literal text in the root-relative path. Glob
-metacharacters
-(*, ?, [) switch to a glob, so quote them. Use --mode exact for an exact base
-name, --mode substring to always match literally, or --mode regex for a
-regular expression. Cloud-sync directories are skipped by default because a
-blocked provider read cannot be interrupted; --include-cloud opts back in.
+metacharacters (*, ?, [) switch to a glob, so quote them. Use --mode exact for
+an exact base name, --mode substring to always match literally, or --mode regex
+for a regular expression. Cloud-sync directories are skipped by default because
+a blocked provider read cannot be interrupted; --include-cloud opts back in.
 Use --ignore (or its --exclude alias) to prune names or paths during the walk.
+
+A query with recognized field terms is a DSL query. Fields are ext:, size:,
+mtime:, path: and type:; a leading "-" negates a term, and bare words match the
+name or path. Every term must match. For example:
+
+  lsdx find 'ext:go size:>1M -path:vendor type:file'
+  lsdx find 'mtime:<7d type:file path:src'
+
+Size uses B, K, M, G and T (binary) and accepts >, >=, <, <= or =. mtime uses
+ages such as 30m, 2h, 7d or 2w; mtime:7d means modified within 7 days. type:
+accepts file, dir, symlink, socket, fifo and device. Size and mtime metadata is
+collected only when the query uses those fields, so a plain name search stays
+stat-free. An explicit non-auto --mode (literal, exact, glob, regex or fuzzy)
+opts out of the DSL.
+
 Matches stream as they are found; the walk runs to the end unless --limit
 caps it. The default output is a long listing with the full absolute path;
 use --format path for scripting.`,
@@ -69,7 +82,9 @@ use --format path for scripting.`,
   lsdx find tar.gz --mode exact
   lsdx find '^linux-.*\.tar\.gz$' --mode regex ~/Downloads
   lsdx find Cryptex.dmg --format path
-  lsdx find Cryptex.dmg --mode fuzzy --limit 5`,
+  lsdx find Cryptex.dmg --mode fuzzy --limit 5
+  lsdx find 'ext:go size:>1M -path:vendor type:file'
+  lsdx find 'mtime:<7d path:src' --json`,
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) < 1 {
 				return usagef("find requires a query and optional paths")
@@ -119,6 +134,7 @@ use --format path for scripting.`,
 	fs.BoolVar(&f.includeCloud, "include-cloud", false, "include iCloud/cloud-sync directories")
 	fs.IntVar(&f.findLimit, "limit", 0, "maximum matches (0 = unlimited)")
 	fs.BoolVar(&f.json, "json", false, "machine-readable JSON")
+	fs.BoolVarP(&f.print0, "print0", "0", false, "separate output paths with NUL")
 	fs.StringVar(&f.theme, "theme", theme.Default, "color theme")
 	_ = cmd.RegisterFlagCompletionFunc("theme", completeThemes)
 	fs.StringVar(&f.icons, "icons", "auto", "icons: auto, always, never")
@@ -423,7 +439,12 @@ func runFind(cmd *cobra.Command, o *runOptions) error {
 			if !o.only.Allows(e.Kind) {
 				return true
 			}
-			score, ok := o.matchFind(e.Name, e.Rel)
+			score, ok := 0, false
+			if o.findQuery != nil {
+				score, ok = o.findQuery.match(e)
+			} else {
+				score, ok = o.matchFind(e.Name, e.Rel)
+			}
 			if !ok {
 				return true
 			}
@@ -445,7 +466,7 @@ func runFind(cmd *cobra.Command, o *runOptions) error {
 					showing = true
 					clearProgress()
 				}
-				if err := o.renderFindHit(ctx, hits[len(hits)-1], out); err != nil {
+				if err := o.renderFindHit(hits[len(hits)-1], out); err != nil {
 					writeErr = err
 					return false
 				}
@@ -464,7 +485,7 @@ func runFind(cmd *cobra.Command, o *runOptions) error {
 			All:        true, // find includes dotfiles; --ignore still applies
 			Recursive:  true,
 			Depth:      o.depth,
-			Needs:      0, // names and d_type only
+			Needs:      o.needs, // zero for a plain name search; size/mtime for the DSL
 			Workers:    o.workers,
 			MaxEntries: o.maxEntries,
 			Sort:       entry.Sort{Key: entry.SortNone},
@@ -486,9 +507,13 @@ func runFind(cmd *cobra.Command, o *runOptions) error {
 	}
 
 	if o.findJSON {
+		mode := o.findMode.String()
+		if o.findQuery != nil {
+			mode = "query"
+		}
 		doc := findDoc{
 			SchemaVersion: render.JSONSchemaVersion,
-			Mode:          o.findMode.String(),
+			Mode:          mode,
 			Query:         o.find,
 			Roots:         o.targets,
 			Truncated:     limitHit,
@@ -541,8 +566,12 @@ var findNeeds = entry.NeedSize | entry.NeedMode | entry.NeedMtime | entry.NeedOw
 // renderFindHit prints one match using the normal listing renderer. The long
 // form keeps the full absolute path and passes width 0, so the path is never
 // truncated even when it is wider than the terminal.
-func (o *runOptions) renderFindHit(ctx context.Context, h findHit, out io.Writer) error {
+func (o *runOptions) renderFindHit(h findHit, out io.Writer) error {
 	if o.findFormat == findFormatPath {
+		if o.print0 {
+			_, err := fmt.Fprintf(out, "%s\x00", h.path)
+			return err
+		}
 		_, err := fmt.Fprintln(out, h.path)
 		return err
 	}
@@ -550,14 +579,13 @@ func (o *runOptions) renderFindHit(ctx context.Context, h findHit, out io.Writer
 	if o.findFormat == findFormatShort {
 		layout = "oneline"
 	}
-	snap, err := fsx.Scan(ctx, fsx.Options{
-		Root:       h.path,
-		Needs:      findNeeds,
-		MaxEntries: 1,
-		Sort:       entry.Sort{Key: entry.SortNone},
-	})
+	snap, err := fsx.ScanOne(h.path, findNeeds)
 	if err != nil || snap == nil || len(snap.Entries) == 0 {
 		// The file vanished between the walk and the stat; still don't lose it.
+		if o.print0 {
+			_, ferr := fmt.Fprintf(out, "%s\x00", h.path)
+			return ferr
+		}
 		_, ferr := fmt.Fprintln(out, h.path)
 		return ferr
 	}

@@ -189,7 +189,7 @@ func (m *Model) statusLine(w int) string {
 		if m.opts.Choose {
 			addChooseHints(r, avail)
 		} else {
-			addHints(r, avail)
+			addHints(r, avail, m.previewScrollable())
 		}
 	}
 	if right != "" {
@@ -201,7 +201,7 @@ func (m *Model) statusLine(w int) string {
 
 // addHints paints key names in the accent role and descriptions muted, so the
 // shortcuts stand out from the prose. It stops before overflowing the line.
-func addHints(r *row, avail int) {
+func addHints(r *row, avail int, scrollable bool) {
 	hints := []struct{ key, desc string }{
 		{"?", "help"},
 		{"/", "filter"},
@@ -210,6 +210,9 @@ func addHints(r *row, avail int) {
 		{"bksp", "up"},
 		{"s", "sort"},
 		{"q", "quit"},
+	}
+	if scrollable {
+		hints = append([]struct{ key, desc string }{{"[ ]", "scroll"}}, hints...)
 	}
 	addHintList(r, avail, hints)
 }
@@ -564,6 +567,7 @@ func (m *Model) helpLines(h, w int) []string {
 		{"backspace", "go up one directory"},
 		{"space", "select entry"},
 		{"a / c", "select all visible / clear"},
+		{"o / e", "open in default app / $EDITOR"},
 		{"y / Y", "copy absolute / relative paths (OSC 52)"},
 		{"ctrl+y/alt+y", "copy names / JSON array"},
 		{"ctrl+f", "find across the whole tree"},
@@ -571,7 +575,7 @@ func (m *Model) helpLines(h, w int) []string {
 		{"/", "fuzzy filter loaded nodes"},
 		{"s", "cycle sort: name, size, time, type"},
 		{"p", "preview PDF first page"},
-		{"[ / ]", "scroll preview"},
+		{"[ ]", "scroll preview · previous/next PDF page"},
 		{"r", "reload directory"},
 		{"?", "toggle this help"},
 		{"q, ctrl+c", "quit"},

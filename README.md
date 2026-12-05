@@ -54,6 +54,7 @@ The explorer is its own command (`lsdx explore [path]`) and keyboard-first:
 | `→`/`l`, `←`/`h` | expand / collapse, or go up at the top level |
 | `enter`, `backspace` | open directory as root, go up |
 | `space`, `a`, `c` | select, select visible, clear |
+| `o` / `e` | open in default app / edit in `$EDITOR` |
 | `enter` | open directory as root (choose: accept file/selection) |
 | `y` / `Y` | copy absolute / relative paths via OSC 52 |
 | `ctrl+y` / `alt+y` | copy names / JSON array |
@@ -62,7 +63,7 @@ The explorer is its own command (`lsdx explore [path]`) and keyboard-first:
 | `f` / `H` | cycle type filter (find/filter) / toggle hidden |
 | `s` | cycle sort: name, size, time, type |
 | `p` | preview the first page of a PDF |
-| `[` / `]` | scroll the preview |
+| `[` / `]` | scroll preview · previous/next PDF page |
 | `?`, `q` | help, quit |
 
 Images and PDFs are previews too:
@@ -106,9 +107,16 @@ Images and PDFs are previews too:
 | Size heat (`--size-color`) and bars (`--bars`) | shipped |
 | Ignore globs, `.gitignore` filtering, `--only` | shipped |
 | Explorer find, hidden/type toggles, `--choose` | shipped |
+| `lsx view` text/image/PDF/binary previews | shipped |
+| `view` Markdown/JSON/YAML/TOML/CSV previews | shipped |
+| `view` archive listing and media metadata | shipped |
+| Explorer `o`/`e` open and edit actions | shipped |
+| NUL-delimited `find --print0` / `--choose --print0` | shipped |
 | Versioned JSON: multi-path sections, heatmap data, themes | shipped |
 | OSC 8 hyperlinks, time styles, `-F`, inode/links/blocks, totals | shipped |
 | Recursive CLI find (`--find`, literal, glob or regex) | shipped |
+| Find query DSL (`ext:`, `size:`, `mtime:`, `path:`, `type:`, `-term`) | shipped |
+| Content search (`lsx grep`, ripgrep-backed) | shipped |
 | Custom theme files, `lsdx doctor`, `lsdx config check` | shipped |
 | User-level short aliases (`lsdx alias install`) | shipped |
 | Theme switching: `theme use/current`, name completion | shipped |
@@ -150,14 +158,14 @@ packaging:
 
 ```sh
 make package-rpm     # RPM: dist/*.rpm (needs rpmbuild, Linux)
-make package-deb     # DEB: ../lsdx_1.1.1_*.deb (needs dpkg-buildpackage)
+make package-deb     # DEB: ../lsdx_1.2.0_*.deb (needs dpkg-buildpackage)
 ```
 
 Or build both `.deb` and `.rpm` on any host (including macOS) with
 [nfpm](https://nfpm.goreleaser.com), no `rpmbuild`/`dpkg`/root required:
 
 ```sh
-make package-nfpm                 # dist/lsdx_1.1.1-1_amd64.deb + .x86_64.rpm
+make package-nfpm                 # dist/lsdx_1.2.0-1_amd64.deb + .x86_64.rpm
 make package-nfpm PKG_ARCH=arm64  # arm64
 make package-nfpm-all             # both architectures
 ```
@@ -192,6 +200,7 @@ and offline builds.
 ```sh
 lsdx                          # colorized grid
 lsdx -la                      # all entries, long format
+lsdx -alh                     # -h is accepted; sizes are already human-readable
 lsdx -x                       # grid fills rows left-to-right (ls -x)
 lsdx -ln                      # numeric UID/GID, no user lookups
 lsdx -l --size-color          # big files stand out in the size column
@@ -202,7 +211,7 @@ lsdx -l -c                    # inode change time
 lsdx -l --quoting-style=shell # shell-quote names with spaces or symbols
 lsdx -l --block-size=1K       # sizes in 1K blocks (`-k` is the same)
 lsdx -l --si                  # decimal (powers of 1000) sizes
-lsdx -l --inode --links --total
+lsdx -li --links --total
                               # extra columns and a section total
 lsdx --hyperlink=always       # clickable names (OSC 8)
 lsdx --sort=type,name         # primary key plus tie-breaker
@@ -222,8 +231,25 @@ lsdx --heatmap --top 20       # where the disk space went
 lsdx / --find Cryptex.dmg     # long listing for the found file
 lsdx find Cryptex.dmg /       # the same search as a subcommand
 lsdx find bash --fast         # skip target/, .git, node_modules, caches
+lsdx view README.md           # one-shot text/image/PDF preview
+lsdx view --page 2 doc.pdf    # another PDF page
+lsdx view --output p.png doc.pdf
+                              # save the rendered page
+lsdx view archive.zip         # list archive members
+lsdx view video.mp4           # duration, codecs and resolution
 lsdx find bash --exclude cache
                               # prune cache/ during the search
+lsdx find 'ext:go size:>1M -path:vendor'
+                              # query DSL: Go files over 1M, no vendor/
+lsdx find 'mtime:<7d type:file path:src'
+                              # recently modified files under src/
+lsdx grep TODO src            # search file contents (uses ripgrep)
+lsdx grep -i 'func main' --glob '*.go'
+                              # case-insensitive, Go files only
+lsdx grep -F 'a.b' -C 2 notes.txt
+                              # literal pattern with context
+lsdx grep -l --print0 TODO . | xargs -0 ls -l
+                              # NUL-safe file list for xargs
 lsdx find bash --include-cloud
                               # also search iCloud/CloudMounter/Dropbox
 lsdx / --find Cryptex.dmg --find-format path
@@ -345,6 +371,15 @@ Themes: [docs/THEMES.md](docs/THEMES.md) · [example](docs/example-theme.yaml).
   listing with the full absolute path (never truncated); `--find-format=path`
   gives raw paths for scripts, and `--json` emits the same data with a schema
   version. Long matches are rendered with fixed columns so rows stay aligned.
+  A query with recognized fields switches to the DSL (`ext:`, `size:`,
+  `mtime:`, `path:`, `type:`, with `-term` negation). The walk requests size or
+  mtime only when a term needs it, so `find 'ext:go'` stays stat-free while
+  `find 'size:>1M'` pays for the metadata it asked for.
+- **Grep is a curated ripgrep wrapper.** `lsx grep` keeps the name/metadata
+  search in `find` and puts content search in its own verb. It parses
+  ripgrep's stable `--json` stream, so matching, ignore rules, globs, context
+  and parallelism are ripgrep's, while output, color and the versioned JSON
+  document stay LSDX's. It does not reimplement regex or file walking.
 - **Filters prune before metadata.** `--ignore` globs and `--git-ignore` rules
   are applied while enumerating, so an ignored subtree is never stat'ed, never
   detected and never added to a total. Bare patterns match a base name at any
@@ -415,6 +450,11 @@ lookups (~1.7 ms) and is the fastest long mode. Details and caveats:
 - **1.0 — Daily driver:** scanner filtering *(done)*; explorer finder workflow,
   JSON completeness, terminal parity, custom themes, `doctor`. See
   [docs/PLAN-0.9.md](docs/PLAN-0.9.md).
+- **1.2 — Look inside + find anything:** universal viewer, syntax and
+  structured previews, archive listing, media metadata, `explore` open/edit,
+  content search (`lsx grep`) and the `find` query DSL. See
+  [docs/PLAN-1.2.md](docs/PLAN-1.2.md).
+- **1.3+ — Next:** safe actions, bookmarks, saved searches, tabs and panes.
 
 ## License
 

@@ -48,8 +48,21 @@ func runExplorer(cmd *cobra.Command, o *runOptions) error {
 		return err
 	}
 	if o.choose {
-		for _, p := range m.Chosen() {
-			fmt.Fprintln(out, p)
+		if err := writeChosen(out, m.Chosen(), o.print0); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeChosen(out io.Writer, paths []string, print0 bool) error {
+	for _, p := range paths {
+		if print0 {
+			if _, err := fmt.Fprintf(out, "%s\x00", p); err != nil {
+				return err
+			}
+		} else if _, err := fmt.Fprintln(out, p); err != nil {
+			return err
 		}
 	}
 	return nil

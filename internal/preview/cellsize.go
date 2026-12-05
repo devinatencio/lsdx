@@ -1,4 +1,4 @@
-package explorer
+package preview
 
 import (
 	"os"
@@ -6,11 +6,11 @@ import (
 	"strings"
 )
 
-// cellPixels returns the terminal cell size in pixels. Sixel images are
+// CellPixels returns the terminal cell size in pixels. Sixel images are
 // positioned in pixels, so knowing the cell size keeps the preview inside its
 // pane. LSDX_CELL_PIXELS=WxH overrides the query for terminals that cannot
 // report it.
-func cellPixels() (int, int) {
+func CellPixels() (int, int) {
 	if w, h, ok := envCellPixels(); ok {
 		return w, h
 	}

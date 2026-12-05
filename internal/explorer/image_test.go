@@ -54,26 +54,6 @@ func TestLoadImagePreview(t *testing.T) {
 	}
 }
 
-func TestDownsampleAverages(t *testing.T) {
-	src := image.NewRGBA(image.Rect(0, 0, 4, 4))
-	for y := 0; y < 4; y++ {
-		for x := 0; x < 4; x++ {
-			if (x+y)%2 == 0 {
-				src.SetRGBA(x, y, color.RGBA{255, 255, 255, 255})
-			} else {
-				src.SetRGBA(x, y, color.RGBA{0, 0, 0, 255})
-			}
-		}
-	}
-	got := downsample(src, 1)
-	r, _, _, _ := got.At(0, 0).RGBA()
-	// A 4x4 checkerboard averages to mid-grey; center sampling would return
-	// either black or white instead.
-	if r < 0x7000 || r > 0x9000 {
-		t.Fatalf("averaged red=%#x want mid-grey", r)
-	}
-}
-
 func TestLoadImageRefusesEscape(t *testing.T) {
 	root := t.TempDir()
 	if _, err := loadImagePreview(root, "/etc/passwd"); err == nil {

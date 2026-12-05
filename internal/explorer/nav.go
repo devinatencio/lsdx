@@ -85,6 +85,10 @@ func (m *Model) handleKey(k key) tea.Cmd {
 	case "c":
 		m.selected = map[string]struct{}{}
 		m.statusMsg = "selection cleared"
+	case "o":
+		return m.openCurrent()
+	case "e":
+		return m.editCurrent()
 	case "y":
 		return m.copyPaths(copyAbs)
 	case "Y":
@@ -119,9 +123,23 @@ func (m *Model) handleKey(k key) tea.Cmd {
 	case "r":
 		return m.reload(m.root.path)
 	case "[":
+		if cmd := m.changePDFPage(-1); cmd != nil {
+			return cmd
+		}
 		m.scrollPreview(-5)
 	case "]":
+		if cmd := m.changePDFPage(1); cmd != nil {
+			return cmd
+		}
 		m.scrollPreview(5)
+	case "ctrl+d":
+		m.scrollPreview(m.previewPageSize())
+	case "ctrl+u":
+		m.scrollPreview(-m.previewPageSize())
+	case "J":
+		m.scrollPreview(1)
+	case "K":
+		m.scrollPreview(-1)
 	}
 	return m.syncPreview()
 }
@@ -513,11 +531,46 @@ func (m *Model) scrollPreview(delta int) {
 		return
 	}
 	m.preview.offset += delta
-	max := len(m.preview.lines) - 1
-	if m.preview.offset > max {
-		m.preview.offset = max
+	maxOffset := len(m.preview.lines) - 1
+	if h := m.previewBodyHeight(); h > 0 && len(m.preview.lines) > h {
+		maxOffset = len(m.preview.lines) - h
+	}
+	if m.preview.offset > maxOffset {
+		m.preview.offset = maxOffset
 	}
 	if m.preview.offset < 0 {
 		m.preview.offset = 0
 	}
+}
+
+// previewBodyHeight is the number of rows available below the metadata block.
+func (m *Model) previewBodyHeight() int {
+	n := m.current()
+	if n == nil {
+		return 0
+	}
+	w := m.width
+	if w < 1 {
+		w = 80
+	}
+	listW := w * 55 / 100
+	previewW := w - listW - 3
+	meta := m.metaLines(n, previewW)
+	h := m.height - 4 - len(meta) - 1
+	if h < 1 {
+		h = 1
+	}
+	return h
+}
+
+func (m *Model) previewPageSize() int {
+	h := m.previewBodyHeight()
+	if h < 2 {
+		return 1
+	}
+	return h / 2
+}
+
+func (m *Model) previewScrollable() bool {
+	return len(m.preview.lines) > m.previewBodyHeight()
 }

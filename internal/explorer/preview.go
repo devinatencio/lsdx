@@ -1,13 +1,8 @@
 package explorer
 
 import (
-	"bytes"
 	"context"
-	"fmt"
 	"image"
-	"io"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -15,6 +10,7 @@ import (
 
 	"github.com/devinatencio/lsdx/internal/entry"
 	"github.com/devinatencio/lsdx/internal/filetype"
+	"github.com/devinatencio/lsdx/internal/preview"
 	"github.com/devinatencio/lsdx/internal/theme"
 )
 
@@ -54,7 +50,17 @@ func (m *Model) syncPreview() tea.Cmd {
 	if m.preview.path != "" && m.preview.path != n.path {
 		m.cancelPDF()
 	}
+	if filetype.CategoryOf(n.e.Name) == filetype.Archive {
+		return m.startArchivePreview(n)
+	}
+	if c := filetype.CategoryOf(n.e.Name); c == filetype.Audio || c == filetype.Video {
+		return m.startMediaPreview(n)
+	}
 	if filetype.CategoryOf(n.e.Name) == filetype.PDF {
+		if m.pdfPath != n.path {
+			m.pdfPath = n.path
+			m.pdfPage = 1
+		}
 		if m.opts.PDFPreview == PDFOff {
 			m.cancelPDF()
 			m.previewToken++
@@ -116,7 +122,37 @@ func (m *Model) startTextPreview(n *node) tea.Cmd {
 	token := m.previewToken
 	m.preview = previewState{path: n.path, loading: true, token: token, requested: true}
 	root, path, max := m.root.path, n.path, m.opts.PreviewBytes
+	paneWidth := m.width * 45 / 100
+	if paneWidth < 20 {
+		paneWidth = 80
+	}
 	cmd := func() tea.Msg {
+		if info, ierr := preview.DetectFile(path); ierr == nil && info.Format != "" {
+			if source, _, serr := preview.ReadSourceFile(path, preview.SourceMaxBytes); serr == nil {
+				var rendered string
+				switch info.Format {
+				case "json":
+					rendered, _ = preview.FormatJSON(source)
+				case "yaml":
+					rendered, _ = preview.FormatYAML(source)
+				case "toml":
+					rendered, _ = preview.FormatTOML(source)
+				case "csv":
+					rendered, _ = preview.RenderCSV(source, previewMaxLines)
+				case "markdown":
+					rendered, _ = preview.RenderMarkdown(source, paneWidth, theme.NoColor, "minimal")
+				}
+				if rendered != "" {
+					lines := strings.Split(strings.TrimRight(rendered, "\n"), "\n")
+					truncated := false
+					if len(lines) > previewMaxLines {
+						lines = lines[:previewMaxLines]
+						truncated = true
+					}
+					return previewLoadedMsg{token: token, path: path, lines: lines, truncated: truncated}
+				}
+			}
+		}
 		lines, binary, truncated, err := readPreview(root, path, max)
 		return previewLoadedMsg{
 			token: token, path: path, lines: lines,
@@ -172,6 +208,37 @@ func (m *Model) cancelPDF() {
 	}
 }
 
+func (m *Model) startArchivePreview(n *node) tea.Cmd {
+	m.cancelPDF()
+	del := m.deletePlacementCmd()
+	m.previewToken++
+	token := m.previewToken
+	m.preview = previewState{path: n.path, loading: true, token: token, requested: true}
+	root, path := m.root.path, n.path
+	cmd := func() tea.Msg {
+		lines, truncated, err := preview.ArchiveLines(root, path, previewMaxLines)
+		return previewLoadedMsg{token: token, path: path, lines: lines, truncated: truncated, err: err}
+	}
+	return batchCmds(del, cmd)
+}
+
+func (m *Model) startMediaPreview(n *node) tea.Cmd {
+	m.cancelPDF()
+	del := m.deletePlacementCmd()
+	m.previewToken++
+	token := m.previewToken
+	m.preview = previewState{path: n.path, loading: true, token: token, requested: true}
+	path := n.path
+	cmd := func() tea.Msg {
+		info, err := preview.ProbeMedia(context.Background(), path)
+		if err != nil {
+			return previewLoadedMsg{token: token, path: path, err: err}
+		}
+		return previewLoadedMsg{token: token, path: path, lines: preview.MediaLines(info)}
+	}
+	return batchCmds(del, cmd)
+}
+
 func (m *Model) startPDFPreview(n *node) tea.Cmd {
 	m.cancelPDF()
 	del := m.deletePlacementCmd()
@@ -179,13 +246,35 @@ func (m *Model) startPDFPreview(n *node) tea.Cmd {
 	token := m.previewToken
 	m.preview = previewState{path: n.path, loading: true, token: token, requested: true}
 	root, path := m.root.path, n.path
+	page := m.pdfPage
+	if page < 1 {
+		page = 1
+	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.pdfCancel = cancel
 	cmd := func() tea.Msg {
-		img, err := loadPDFPreview(ctx, root, path)
+		img, err := preview.LoadPDF(ctx, root, path, page)
 		return imageLoadedMsg{token: token, path: path, img: img, err: err, pdf: true}
 	}
 	return batchCmds(del, cmd)
+}
+
+// changePDFPage moves the current PDF preview page. It returns nil when the
+// selection is not a PDF with a rendered preview.
+func (m *Model) changePDFPage(delta int) tea.Cmd {
+	n := m.current()
+	if n == nil || filetype.CategoryOf(n.e.Name) != filetype.PDF {
+		return nil
+	}
+	if m.preview.img == nil || m.preview.path != n.path || m.pdfPath != n.path {
+		return nil
+	}
+	page := m.pdfPage + delta
+	if page < 1 {
+		return nil
+	}
+	m.pdfPage = page
+	return m.startPDFPreview(n)
 }
 
 func (m *Model) clearPreview() tea.Cmd {
@@ -257,87 +346,11 @@ func (m *Model) cacheImage(path string, img image.Image) {
 // readPreview reads at most max bytes through an os.Root anchored at the
 // explorer root, so a preview can never escape the tree it is showing.
 func readPreview(rootPath, path string, max int) ([]string, bool, bool, error) {
-	rel, err := filepath.Rel(rootPath, path)
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		return nil, false, false, fmt.Errorf("outside the explorer root")
-	}
-	root, err := os.OpenRoot(rootPath)
-	if err != nil {
-		return nil, false, false, err
-	}
-	defer root.Close()
-
-	f, err := root.Open(filepath.FromSlash(rel))
-	if err != nil {
-		return nil, false, false, err
-	}
-	defer f.Close()
-
-	fi, err := f.Stat()
-	if err != nil {
-		return nil, false, false, err
-	}
-	if !fi.Mode().IsRegular() {
-		return nil, false, false, fmt.Errorf("not a regular file")
-	}
-
-	buf := make([]byte, max+1)
-	n, _ := io.ReadFull(f, buf)
-	buf = buf[:n]
-	truncated := n > max
-	if truncated {
-		buf = buf[:max]
-	}
-	if len(buf) == 0 {
-		return nil, false, truncated, nil
-	}
-
-	sniff := buf
-	if len(sniff) > 8192 {
-		sniff = sniff[:8192]
-	}
-	if bytes.IndexByte(sniff, 0) >= 0 {
-		return nil, true, truncated, nil
-	}
-
-	lines := strings.Split(sanitizePreview(string(buf)), "\n")
-	if len(lines) > 0 && lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
-	if len(lines) > previewMaxLines {
-		lines = lines[:previewMaxLines]
-		truncated = true
-	}
-	return lines, false, truncated, nil
+	res, err := preview.ReadText(rootPath, path, preview.TextOptions{
+		MaxBytes: max,
+		MaxLines: previewMaxLines,
+	})
+	return res.Lines, res.Binary, res.Truncated, err
 }
 
-// sanitizePreview makes untrusted file content safe to print. Escape (0x1b)
-// is dropped entirely, so a file cannot emit CSI/OSC sequences and hijack the
-// terminal; other C0/C1 controls become a visible dot.
-func sanitizePreview(s string) string {
-	s = strings.ToValidUTF8(s, "�")
-	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		switch {
-		case r == '\n' || r == '\t':
-			b.WriteRune(r)
-		case r == '\r':
-			// CRLF input: keep the newline, drop the CR.
-		case r == 0x1b:
-			// Never pass through an escape introducer.
-		case r == 0x7f:
-			b.WriteRune('·')
-		case r < 0x20:
-			b.WriteRune('·')
-		case r >= 0x80 && r <= 0x9f:
-			b.WriteRune('·')
-		case r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069:
-			// Bidi overrides can visually reorder the pane.
-			b.WriteRune('·')
-		default:
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
+func sanitizePreview(s string) string { return preview.SanitizeText(s) }

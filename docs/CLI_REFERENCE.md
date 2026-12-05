@@ -119,6 +119,7 @@ never mistaken for complete ones.
 | `-t`, `--sort-time` | off | sort by modification time, newest first; `-u`/`-c` switch to access/change time; `-r` flips it |
 | `-r`, `--reverse` | off | reverse the final order (including tie-breaks) |
 | `-x`, `--across` | off | grid: fill rows left-to-right instead of down columns |
+| `-h`, `--human-readable` | off | accepted for `ls` compatibility; sizes are already human-readable |
 | `--sort <keys>` | `name` | comma-separated keys: `name`, `size`, `time` (`mtime`), `ctime`, `birthtime`, `type`, `ext`, `none` |
 | `--dirs-first` | off | group directories before other entries |
 | `--depth <n>` | `4` (tree/visual), `0` (heatmap) | levels; `0` = unlimited (hard cap 256) |
@@ -164,12 +165,65 @@ they cost nothing for entries that are hidden and they compose with every view.
 - In the explorer, `--ignore` and `--git-ignore` remove entries as directories
   are loaded; `--only` is not accepted.
 
+## View
+
+`lsdx view <file>` previews one file outside the explorer. The type is detected
+from content first, then name:
+
+| Input | Behavior |
+|---|---|
+| text | sanitised lines; embedded syntax highlighting |
+| Markdown | rendered with glamour |
+| JSON/YAML/TOML | pretty-printed and highlighted |
+| CSV | aligned table |
+| image | Kitty, Sixel or truecolor blocks |
+| PDF | first page by default, `--page N` for another |
+| zip/tar/tar.gz/tar.bz2 | entry listing without extraction |
+| audio/video | metadata from ffprobe, or `mdls` on macOS |
+| binary | hex dump |
+
+```sh
+lsdx view README.md
+lsdx view --lines 100:200 main.go
+lsdx view --numbers main.go
+lsdx view --page 2 contract.pdf
+lsdx view --images=sixel photo.png
+lsdx view --output page.png contract.pdf
+lsdx view --json file.bin
+printf 'hello\n' | lsdx view -
+```
+
+| Flag | Meaning |
+|---|---|
+| `--type auto\|text\|image\|pdf\|archive\|audio\|video\|binary` | force the detected type |
+| `--lines A:B`, `--max-lines N`, `--numbers` | plain-text range and line numbers |
+| `--page N` | PDF page, default 1 |
+| `--images auto\|blocks\|kitty\|sixel` | image backend |
+| `--syntax auto\|on\|off` | embedded highlighting |
+| `--width N`, `--height N` | override terminal geometry |
+| `--output PATH` | write a PNG for images/PDF/video or an audio waveform || `--json` | metadata document |
+| `--pager`, `--no-pager` | page long text automatically / never page |
+
+Width comes from the terminal ioctl when available, then an XTWINOPS CSI 18t
+query (for terminals such as Tabby), then `$COLUMNS` or 80. `--width`
+overrides it.
+
+`--output` writes a preview-sized PNG for images, PDF pages and video
+thumbnails; for audio it writes a waveform when `ffmpeg` is available. Piped
+output for images/PDF is an error unless `--output` or `--json` is used.
+Long text is paged through `$PAGER` by default on a terminal; use
+`--no-pager` to write directly. `--syntax=on` forces highlighting;
+`auto` uses the embedded highlighter when a lexer matches and falls back to
+plain text.
+
 ## Find
 
 `--find` is a recursive, name-based search. It is also available as the
 `lsdx find <query> [path...]` subcommand, which accepts the same `--mode`,
 `--format`, `--limit`, `--ignore`/`--exclude`, `--git-ignore`, `--only` and
-`--depth` options under their short names.
+`--depth` options under their short names. `--print0` (also `-0`) emits raw
+paths separated by NUL bytes for `xargs -0` and similar tools; it forces the
+path format and cannot be combined with `--json`.
 
 ```sh
 lsdx / --find UC_SIRI_ASR_ASSISTANT_EN_US_EN_US_H17S_Cryptex.dmg
@@ -235,6 +289,118 @@ A bare `/` walk is large: macOS exposes a duplicate data volume under
 mounts may be slow. Narrow it with `--depth`, `--ignore System/Volumes`, or a
 more specific root such as `~/` or `/System`.
 
+### Query DSL
+
+When the query contains a recognized field, `find` switches from literal/glob
+matching to a small query language:
+
+```sh
+lsdx find 'ext:go'
+lsdx find 'ext:go size:>1M -path:vendor type:file'
+lsdx find 'mtime:<7d path:src'
+lsdx find 'type:dir'
+```
+
+| Term | Meaning |
+|---|---|
+| `ext:go` | base-name extension is `.go`; `ext:go,md` or `ext:go\|md` allows several |
+| `size:>1M` | entry size compares with `>`, `>=`, `<`, `<=` or `=`; bare `size:1M` is exact |
+| `mtime:<7d` | age compares with the same operators; bare `mtime:7d` means within 7 days |
+| `path:src` | root-relative path contains `src`; `path:src/*.go` uses a glob |
+| `type:file` | kind is file, dir, symlink, socket, fifo or device |
+| `bare` | matches the base name or root-relative path, case-insensitively |
+| `-term` | negates any of the above, e.g. `-path:vendor` |
+
+- Units: sizes use binary `B`, `K`, `M`, `G`, `T` (and `KB`/`KiB` spellings);
+  ages use `s`, `m`, `h`, `d`, `w`.
+- All terms must match. Multiple extensions and kinds may be comma- or
+  pipe-separated. Values with spaces can be quoted inside the query:
+  `path:"my dir"`.
+- `type:` uses the entry's own kind, so a symlink to a directory is
+  `type:symlink`, not `type:dir`.
+- `size:` is the entry's own size, the same number as the long listing; it is
+  not a recursive directory total.
+- Unknown `word:value` tokens are treated as bare text, so filenames containing
+  a colon keep working. Invalid values for known fields are exit-2 errors.
+- The DSL only activates in `--mode auto` (the default). Pass an explicit
+  `--mode literal`, `exact`, `glob`, `regex` or `fuzzy` to search for the
+  string as-is.
+- Size and mtime are only stat'ed when the query uses `size:` or `mtime:`.
+  Name-only DSL queries keep the cheap walk. `--json` reports `"mode":"query"`.
+
+A bare `/` walk is large: macOS exposes a duplicate data volume under
+
+## Grep
+
+`lsdx grep <pattern> [path...]` searches **file contents**, not names. It is
+also available as `lsdx rg`. `find` stays the name/metadata search; `grep`
+owns content.
+
+`grep` uses [ripgrep](https://github.com/BurntSushi/ripgrep) as its engine. It
+must be on `PATH` (`brew install ripgrep`, `apt install ripgrep`). LSDX parses
+ripgrep's stable `--json` stream and renders it with the active theme, so
+matching, ignore rules and parallelism are ripgrep's while the output format
+stays LSDX's. Set `LSDX_RG` to use a specific ripgrep binary.
+
+```sh
+lsx grep TODO src
+lsx grep -i 'func main' --glob '*.go'
+lsx grep -F 'a.b' --context 2 notes.txt
+lsx grep -l --print0 TODO . | xargs -0 ls -l
+lsx grep -c 'import' --glob '*.go'
+lsx grep --json 'panic\('
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-i`, `--ignore-case` | off | case-insensitive matching |
+| `-s`, `--case-sensitive` | on | force case-sensitive matching |
+| `-S`, `--smart-case` | off | ignore case unless the pattern has an uppercase letter |
+| `-F`, `--fixed-strings` | off | treat the pattern as literal text; regex is the default |
+| `-g`, `--glob <glob>` | — | include matching paths (repeatable) |
+| `--iglob <glob>` | — | case-insensitive include glob (repeatable) |
+| `--ignore`, `--exclude <glob>` | — | exclude matching paths (repeatable) |
+| `--git-ignore` | off | honor `.gitignore` even outside a git repository |
+| `--no-ignore` | off | disable `.gitignore`, `.ignore` and global ignore files |
+| `--hidden` | off | search hidden files and directories |
+| `--fast` | off | skip `.git`, `node_modules`, `target`, `dist`, `build` and caches |
+| `--depth <n>` | `0` | maximum directory depth (`0` = unlimited) |
+| `--include-cloud` | off | include iCloud/CloudStorage/Dropbox/Google Drive/OneDrive |
+| `-C`, `--context <n>` | `0` | print N lines before and after each match |
+| `-B`, `--before-context <n>` | `0` | print N lines before each match |
+| `-A`, `--after-context <n>` | `0` | print N lines after each match |
+| `-m`, `--max-count <n>` | `0` | stop after N matches per file (`0` = unlimited) |
+| `--limit <n>` | `0` | stop after N matches overall (`0` = unlimited) |
+| `-l`, `--files-with-matches` | off | print only unique matching paths |
+| `-c`, `--count` | off | print `path:count` per file |
+| `-0`, `--print0` | off | NUL-terminate unique paths (implies `--files-with-matches`) |
+| `--json` | off | emit the versioned JSON document |
+| `--color`, `--no-color`, `--theme` | `auto` | same color policy as the listing views |
+
+- The default output is `path:line:text` for every match. Context lines use
+  `-` instead of `:` (`path-line-text`), matching `grep -C`. Paths are exactly
+  what ripgrep reports: relative to the working directory when the root is
+  relative, absolute when the root is absolute.
+- `--files-with-matches` prints each path once. `--print0` is the same list
+  with NUL separators and no newline, for `xargs -0`; it cannot be combined
+  with `--json` or `--count`.
+- `--count` prints matching **lines** per file, like `grep -c`/`rg -c`. Files
+  with zero matches are omitted, also like `rg -c`.
+- `--limit` is a global safety cap. When it stops the search, the JSON document
+  sets `truncated: true` and text output ends with a warning. `--max-count` is
+  per file.
+- `--json` emits `{"schema_version":1,"query":…,"mode":"regex|fixed","case":
+  "sensitive|insensitive|smart","roots":[…],"files":[…],"counts":[…],
+  "matches":[{"path","line_number","text","submatches":[{"start","end"}]}],
+  "context":[{"path","line_number","text"}],"truncated":…}`. `files`,
+  `counts`, `matches` and `context` are always arrays, so consumers can index
+  them without nil checks. Submatch offsets are byte offsets into `text`.
+- Exit status follows grep convention: `0` if at least one match was found,
+  `1` if none, `2` on an error (bad regex, unreadable root, ripgrep failure).
+  `--json` still prints the document on the no-match exit.
+- A missing `rg` is an error with an install hint; there is no silent fallback
+  to a second regex engine.
+
 ## Presentation
 
 | Flag | Default | Description |
@@ -251,7 +417,7 @@ more specific root such as `~/` or `/System`.
 | `-u`, `--access-time` | off | long view shows access time instead of modification time |
 | `-c`, `--change-time` | off | long view shows inode change time |
 | `--meta-color <mode>` | `theme` | long metadata: `theme` uses role colors, `text` uses the body-text color |
-| `--inode` | off | inode column (implies `--long`) |
+| `-i`, `--inode` | off | inode column (implies `--long`) |
 | `--links` | off | link-count column (implies `--long`) |
 | `--blocks` | off | allocated 512-byte blocks (implies `--long`) |
 | `--total` | off | print `total N` before each long section (implies `--long`) |
@@ -321,7 +487,7 @@ Equivalent config: `listing.meta_color: text`, or `LSDX_META_COLOR=text`.
 
 ### Extra long-view columns
 
-`--inode`, `--links` and `--blocks` add columns before the mode string and each
+`-i`/`--inode`, `--links` and `--blocks` add columns before the mode string and each
 implies `--long`. `--blocks` prints `st_blocks` (512-byte units); unavailable
 values render as `-` or `?`, never as a misleading zero. `--total` prints
 `total <apparent bytes>` before each section, matching the per-target sections
@@ -467,8 +633,8 @@ screen.
 
 `lsdx explore` exposes only browsing flags: `--all`, `--sort`, `--theme`,
 `--icons`, `--color`, `--no-color`, `--images`, `--pdf-preview`,
-`--ignore`/`--exclude`, `--git-ignore` and `--choose`. Other view flags are
-rejected, and `--config` is inherited.
+`--ignore`/`--exclude`, `--git-ignore`, `--choose` and `--print0`. Other view
+flags are rejected, and `--config` is inherited.
 
 
 | Key | Action |
@@ -479,6 +645,7 @@ rejected, and `--config` is inherited.
 | `backspace` | go up one directory |
 | `space` | toggle selection (advances) |
 | `a` / `c` | select all visible / clear selection |
+| `o` / `e` | open in the default app / edit in `$VISUAL`/`$EDITOR` |
 | `y` / `Y` | copy selected (or current) absolute / relative paths via OSC 52 |
 | `ctrl+y` / `alt+y` | copy base names / a JSON array |
 | `/` | fuzzy filter loaded nodes; `enter` keeps, `esc` clears |
@@ -486,7 +653,7 @@ rejected, and `--config` is inherited.
 | `f` / `H` | cycle type filter (find/filter results) / toggle hidden entries |
 | `s` | cycle sort: name, size (largest first), time (newest first), type |
 | `p` | preview the first page of a PDF |
-| `[` / `]` | scroll the preview |
+| `[` / `]` | scroll preview · previous/next PDF page |
 | `r` | reload the current directory |
 | `?` | help overlay |
 | `q`, `ctrl+c` | quit |
@@ -508,6 +675,12 @@ directory. `q`, `esc` and `ctrl+c` cancel without output. When stdout is
 captured, stdin must still be a terminal and stderr must be the terminal that
 shows the UI.
 
+Use `--print0` (or `-0`) to separate chosen paths with NUL bytes:
+
+```sh
+lsdx --choose --print0 | xargs -0 ls -l
+```
+
 The tree is lazy: a directory is scanned when expanded or opened. Results
 carry a tree generation and per-node token, so a slow load cannot overwrite a
 newer directory. The preview pane appears at ≥96 columns and shows metadata
@@ -516,6 +689,9 @@ plus content:
 - PNG, JPEG and GIF decode natively (≤24 megapixels, ≤32 MiB); HEIC, WebP,
   AVIF, TIFF, SVG and RAW are converted to PNG by `sips` on macOS or
   ImageMagick on Linux when available.
+- Markdown is rendered; JSON/YAML/TOML are pretty-printed; CSV becomes a table.
+- zip/tar archives show their member table.
+- audio/video show metadata from `ffprobe` or macOS `mdls`.
 - `--images=auto` (default) uses kitty graphics when the terminal is known to
   support it (kitty, WezTerm, Ghostty, Warp, Konsole ≥22.04, iTerm2 ≥3.5),
   Sixel for Tabby, foot, Windows Terminal, mlterm and Contour, and blocks
@@ -612,6 +788,7 @@ Only flags that were explicitly set override the file. See
 | `lsdx theme preview <theme>` | render a sample grid + long listing with a theme |
 | `lsdx themes --verbose` | every role color plus contrast warnings |
 | `lsdx find <query> [path...]` | recursive search (same as `--find`) |
+| `lsdx view <file>` | preview text, image, PDF or binary |
 | `lsdx themes --json` | machine-readable theme list |
 | `lsdx doctor [path]` | resolved terminal, color, icon, link, theme, git and config facts |
 | `lsdx doctor --json` | machine-readable diagnostics |

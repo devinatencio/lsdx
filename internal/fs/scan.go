@@ -497,6 +497,21 @@ func escapesRoot(linkRel, target string) bool {
 	return clean == ".." || strings.HasPrefix(clean, "../")
 }
 
+// ScanOne returns a one-entry snapshot for path, even when path is a
+// directory. Find uses it to render a match itself instead of the contents of
+// a matched directory.
+func ScanOne(path string, needs entry.Needs) (*entry.Snapshot, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(abs)
+	if err != nil {
+		return nil, err
+	}
+	return scanSingleFile(abs, info, Options{Needs: needs})
+}
+
 // scanSingleFile handles `lsdx path/to/file`. The stat that decided it was a
 // file followed symlinks; lstat here so the link itself is what is reported.
 func scanSingleFile(abs string, info fs.FileInfo, opts Options) (*entry.Snapshot, error) {

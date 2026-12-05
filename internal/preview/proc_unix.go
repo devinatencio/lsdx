@@ -1,6 +1,6 @@
 //go:build linux || darwin
 
-package explorer
+package preview
 
 import (
 	osexec "os/exec"
