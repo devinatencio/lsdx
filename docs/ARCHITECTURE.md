@@ -183,8 +183,9 @@ pointer chasing across 100k nodes, and tree rendering is a single linear pass us
 as workers finish** (D6/§7 guarantees determinism).
 
 `Needs` is a bitmask: `NeedSize | NeedMode | NeedMtime | NeedOwner | NeedBlocks | NeedLink`.
-Each renderer declares its needs up front, e.g. grid = `NeedLink` only (for `→ target`
-icons), long = `NeedSize|NeedMode|NeedMtime|NeedOwner`, heatmap = `NeedBlocks`.
+Each renderer declares its needs up front, e.g. grid = `NeedLink` (for `→ target`
+icons) plus `NeedMode` when color is enabled so executable names keep their green
+role, long = `NeedSize|NeedMode|NeedMtime|NeedOwner`, heatmap = `NeedBlocks`.
 
 ---
 

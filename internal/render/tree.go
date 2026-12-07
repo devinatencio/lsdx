@@ -15,7 +15,7 @@ func init() {
 	Register(Renderer{
 		Name: "tree",
 		Needs: func(o Options) entry.Needs {
-			n := entry.NeedSize | entry.NeedLink
+			n := entry.NeedSize | entry.NeedLink | nameModeNeeds(o)
 			if o.Long {
 				n |= entry.NeedMode | entry.NeedMtime | entry.NeedOwner
 			} else if o.DirSizes {

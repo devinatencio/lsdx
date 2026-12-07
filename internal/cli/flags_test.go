@@ -61,8 +61,15 @@ func TestResolveDefaults(t *testing.T) {
 	if o.needs&entry.NeedLink == 0 {
 		t.Fatal("grid should resolve link targets")
 	}
-	if o.needs&entry.NeedMode != 0 {
-		t.Fatal("grid must not stat for modes")
+	if o.needs&entry.NeedMode == 0 {
+		t.Fatal("colored grid should collect modes to color executables")
+	}
+	piped, err := resolve(baseFlags(), changedSet(), config.Defaults(), pipeEnv(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if piped.needs&entry.NeedMode != 0 {
+		t.Fatal("piped grid should not collect modes")
 	}
 }
 

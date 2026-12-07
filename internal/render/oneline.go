@@ -9,7 +9,7 @@ import (
 func init() {
 	Register(Renderer{
 		Name:  "oneline",
-		Needs: func(Options) entry.Needs { return entry.NeedLink },
+		Needs: func(o Options) entry.Needs { return entry.NeedLink | nameModeNeeds(o) },
 		Render: func(w io.Writer, snap *entry.Snapshot, o Options) error {
 			return renderOneLine(w, snap, o)
 		},

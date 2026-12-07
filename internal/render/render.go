@@ -256,6 +256,17 @@ func spaces(n int) string                 { return text.Spaces(n) }
 func padLeft(s string, w int) string      { return text.PadLeft(s, w) }
 func padRight(s string, w int) string     { return text.PadRight(s, w) }
 
+// nameModeNeeds reports whether short layouts need mode bits to color names.
+// Executable names are only recognizable from their mode, and an uncolored
+// listing cannot show the distinction. Scanners already stat entries to
+// resolve links, so this marks those bits rather than adding syscalls.
+func nameModeNeeds(o Options) entry.Needs {
+	if o.style().Profile() == theme.NoColor {
+		return 0
+	}
+	return entry.NeedMode
+}
+
 // nameRole chooses the color role for a file name.
 func nameRole(e *entry.Entry) theme.Role {
 	if e.Deleted {

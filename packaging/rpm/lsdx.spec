@@ -1,20 +1,20 @@
 # Build from a source tarball:
 #
-#   make dist PKG_VERSION=1.2.0
-#   make package-rpm PKG_VERSION=1.2.0
+#   make dist PKG_VERSION=1.2.1
+#   make package-rpm PKG_VERSION=1.2.1
 #
 # or, on any RPM host:
 #
 #   rpmbuild -ba packaging/rpm/lsdx.spec \
 #       --define "_sourcedir $PWD/dist" \
-#       --define "pkgversion 1.2.0"
+#       --define "pkgversion 1.2.1"
 #
 # The build fetches Go modules unless they are already in the module cache. For
 # an offline or Fedora-style build, run `go mod vendor` first; Go will then use
 # the vendor directory automatically. The Go 1.26 minimum comes from go.mod.
 
 %global import_path github.com/devinatencio/lsdx
-%global pkgversion %{?pkgversion}%{!?pkgversion:1.2.0}
+%global pkgversion %{?pkgversion}%{!?pkgversion:1.2.1}
 
 Name:           lsdx
 Version:        %{pkgversion}
@@ -91,6 +91,10 @@ chmod 0644 %{buildroot}%{_datadir}/bash-completion/completions/lsdx \
 %license LICENSE
 
 %changelog
+* Mon Dec 07 2026 Devin Atencio <devin@users.noreply.github.com> - 1.2.1-1
+- Color executable names in grid, one-line, visual and tree views.
+- Collect mode bits for colored short listings; piped output stays lean.
+
 * Fri Dec 04 2026 Devin Atencio <devin@users.noreply.github.com> - 1.2.0-1
 - Add `lsx view` for text, images, PDFs, archives, media and binary files.
 - Add embedded syntax highlighting, Markdown/JSON/YAML/TOML/CSV previews.

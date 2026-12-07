@@ -158,14 +158,14 @@ packaging:
 
 ```sh
 make package-rpm     # RPM: dist/*.rpm (needs rpmbuild, Linux)
-make package-deb     # DEB: ../lsdx_1.2.0_*.deb (needs dpkg-buildpackage)
+make package-deb     # DEB: ../lsdx_1.2.1_*.deb (needs dpkg-buildpackage)
 ```
 
 Or build both `.deb` and `.rpm` on any host (including macOS) with
 [nfpm](https://nfpm.goreleaser.com), no `rpmbuild`/`dpkg`/root required:
 
 ```sh
-make package-nfpm                 # dist/lsdx_1.2.0-1_amd64.deb + .x86_64.rpm
+make package-nfpm                 # dist/lsdx_1.2.1-1_amd64.deb + .x86_64.rpm
 make package-nfpm PKG_ARCH=arm64  # arm64
 make package-nfpm-all             # both architectures
 ```
@@ -309,9 +309,10 @@ Themes: [docs/THEMES.md](docs/THEMES.md) · [example](docs/example-theme.yaml).
   not a possibly stale `$COLUMNS`; the grid finds the smallest row count that
   fits using actual per-column widths instead of assuming every name is as wide
   as the longest one.
-- **Metadata is opt-in.** `ReadDir` provides type bits with zero `stat`
-  syscalls. Each layout declares a `Needs` bitmask, so the default grid pays for
-  almost nothing and `--long` pays only for what it shows.
+- **Metadata is opt-in.** Directory enumeration uses `ReadDir` type bits, and
+  each layout declares a `Needs` bitmask. Colored short views collect mode bits
+  so executable names keep their green role; uncolored/piped output does not,
+  and `--long` pays only for the columns it shows.
 - **Names can be links and can classify themselves.** `--hyperlink=auto` wraps
   names in OSC 8 `file://` links on terminals known to support them; links and
   color are independent and nothing is emitted in a pipe. `-F`/`--classify`

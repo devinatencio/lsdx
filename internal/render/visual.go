@@ -14,7 +14,7 @@ import (
 func init() {
 	Register(Renderer{
 		Name:  "visual",
-		Needs: func(Options) entry.Needs { return entry.NeedSize | entry.NeedLink },
+		Needs: func(o Options) entry.Needs { return entry.NeedSize | entry.NeedLink | nameModeNeeds(o) },
 		Render: func(w io.Writer, snap *entry.Snapshot, o Options) error {
 			return renderVisual(w, snap, o)
 		},

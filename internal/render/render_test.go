@@ -596,6 +596,40 @@ func TestNameRole(t *testing.T) {
 	}
 }
 
+func TestNameLayoutsCollectModesWhenColored(t *testing.T) {
+	th, err := theme.Get(theme.Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	colored := theme.NewStyle(th, theme.ANSI256, false)
+	plain := theme.NewStyle(th, theme.NoColor, false)
+	for _, layout := range []string{"grid", "oneline", "visual", "tree"} {
+		r, ok := Get(layout)
+		if !ok {
+			t.Fatalf("layout %q is not registered", layout)
+		}
+		if r.Needs(Options{Style: colored})&entry.NeedMode == 0 {
+			t.Errorf("%s: colored layout should request mode bits", layout)
+		}
+		if r.Needs(Options{Style: plain})&entry.NeedMode != 0 {
+			t.Errorf("%s: uncolored layout should not request mode bits", layout)
+		}
+	}
+}
+
+func TestGridColorsExecutable(t *testing.T) {
+	th, err := theme.Get(theme.Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := opts(t, 80)
+	o.Style = theme.NewStyle(th, theme.ANSI256, false)
+	got := render(t, "grid", flatSnap(), o)
+	if !strings.Contains(got, o.Style.Prefix(theme.RoleExec)+"run.sh") {
+		t.Fatalf("executable should use the exec role in the grid:\n%q", got)
+	}
+}
+
 func TestCategoryRoles(t *testing.T) {
 	for _, tc := range []struct {
 		name string
