@@ -3,7 +3,8 @@
 A directory lister that is fast by default and beautiful on request.
 
 LSDX is a from-scratch Go reimagining of `ls` / `lsd` / `eza`: one static binary,
-read-only by construction, a lazy filesystem scanner, a streaming renderer, a
+read-only scanning by default (with an explicit, restorable trash command), a
+lazy filesystem scanner, a streaming renderer, a
 content detector that only reads what the name cannot explain, read-only Git
 status, recursive disk-usage analysis, and a full-screen explorer — all in one
 static binary with a design system of its own.
@@ -25,22 +26,24 @@ $ lsdx --visual --width 72
     └── main.go                                           12K     ███░░░
 ```
 
-Disk usage is the same scan, aggregated:
+Disk usage is the same scan, aggregated. `lsdx du` is the subcommand and
+defaults to allocated blocks; `--apparent` sums file lengths. The `--heatmap`
+view is the same report with apparent sizes by default:
 
 ```
-$ lsdx --heatmap --width 72
+$ lsdx du --width 72
 /tmp/lsdx-readme
-6 files · 3 directories · 51K · apparent
-────────────────────────────────────────────────────────────────────────
+⟨ 51K on disk ⟩ · 6 files · 3 dirs
 
-LARGEST DIRECTORIES
-assets/                                             23K  ██████████  46%
-src/                                                22K  ██████████  44%
-docs/                                              4.9K  ██░░░░░░░░  10%
+TOP-LEVEL                                             FILES  SIZE
+assets/                                                  6   23K  █████░░░░░  45%
+src/                                                     5   22K  ████░░░░░░  43%
+docs/                                                    3  4.9K  █░░░░░░░░░  10%
+README.md                                                —  1.1K  ░░░░░░░░░░   2%
 
-LARGEST FILES
-assets/logo.png                                     23K  ██████████  46%
-src/main.go                                         12K  █████░░░░░  23%
+LARGEST FILES                                     SIZE
+assets/logo.png                                     23K  █████░░░░░  45%
+src/main.go                                         12K  ██░░░░░░░░  24%
 ...
 
 TOTAL     51K
@@ -103,6 +106,8 @@ Images and PDFs are previews too:
 | `--smart` / `--mime` name-first detection | shipped |
 | `--git` markers, branch and deleted rows | shipped |
 | `--heatmap` usage rankings and bars | shipped |
+| `lsdx du` subcommand (total, rankings, `-s`, `--apparent`) | shipped |
+| `lsx trash` (dry-run, managed trash, `--list`/`--restore`) | shipped |
 | `--interactive` explorer | shipped |
 | Size heat (`--size-color`) and bars (`--bars`) | shipped |
 | Ignore globs, `.gitignore` filtering, `--only` | shipped |
@@ -158,14 +163,14 @@ packaging:
 
 ```sh
 make package-rpm     # RPM: dist/*.rpm (needs rpmbuild, Linux)
-make package-deb     # DEB: ../lsdx_1.2.1_*.deb (needs dpkg-buildpackage)
+make package-deb     # DEB: ../lsdx_1.3.0_*.deb (needs dpkg-buildpackage)
 ```
 
 Or build both `.deb` and `.rpm` on any host (including macOS) with
 [nfpm](https://nfpm.goreleaser.com), no `rpmbuild`/`dpkg`/root required:
 
 ```sh
-make package-nfpm                 # dist/lsdx_1.2.1-1_amd64.deb + .x86_64.rpm
+make package-nfpm                 # dist/lsdx_1.3.0-1_amd64.deb + .x86_64.rpm
 make package-nfpm PKG_ARCH=arm64  # arm64
 make package-nfpm-all             # both architectures
 ```
@@ -228,6 +233,9 @@ lsdx --smart --mime           # MIME types instead of descriptions
 lsdx --git                    # status markers, branch, deleted rows
 lsdx --git --tree             # ...in any layout
 lsdx --heatmap --top 20       # where the disk space went
+lsdx du                       # the same, allocated by default
+lsdx du -s ~/Code             # one line: size and path
+lsdx du --apparent .          # sum file lengths instead of blocks
 lsdx / --find Cryptex.dmg     # long listing for the found file
 lsdx find Cryptex.dmg /       # the same search as a subcommand
 lsdx find bash --fast         # skip target/, .git, node_modules, caches
@@ -246,6 +254,11 @@ lsdx find 'mtime:<7d type:file path:src'
 lsdx grep TODO src            # search file contents (uses ripgrep)
 lsdx grep -i 'func main' --glob '*.go'
                               # case-insensitive, Go files only
+lsdx trash 'size:>1G' ~/Code  # dry-run: review what would be trashed
+lsdx trash ./scripts.tar      # trash one path directly
+lsdx trash 'size:>1G' --yes   # move matches to a restorable trash
+lsdx trash --list             # list trash sessions
+lsdx trash --restore last     # undo the newest session
 lsdx grep -F 'a.b' -C 2 notes.txt
                               # literal pattern with context
 lsdx grep -l --print0 TODO . | xargs -0 ls -l
@@ -291,10 +304,12 @@ Themes: [docs/THEMES.md](docs/THEMES.md) · [example](docs/example-theme.yaml).
 
 ## Design
 
-- **Read-only by construction.** The scanner never opens a file for writing and
-  never executes anything. `os.Root` makes escaping the listed directory a
-  kernel guarantee, even through crafted symlinks. A test parses the scanner's
-  AST to fail the build if a mutating `os.*` call appears.
+- **Read-only scanning.** The scanner never opens a file for writing and never
+  executes anything. `os.Root` makes escaping the listed directory a kernel
+  guarantee, even through crafted symlinks. A test parses the scanner's AST to
+  fail the build if a mutating `os.*` call appears. The only writer is the
+  explicit `lsx trash` command, which moves files into a restorable trash and
+  never unlinks them.
 - **Sizes can show magnitude.** `--size-color` paints sizes relative to the
   largest file (warm ≥15%, hot ≥50%, 1 MiB floor), and `--bars` adds six-cell
   bars; both imply `--long`, can be enabled in the config, and cost no extra

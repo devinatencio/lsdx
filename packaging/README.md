@@ -27,15 +27,15 @@ make package-nfpm-all              # both architectures
 Artifacts:
 
 ```
-dist/lsdx_1.2.1-1_amd64.deb
-dist/lsdx-1.2.1-1.x86_64.rpm
+dist/lsdx_1.3.0-1_amd64.deb
+dist/lsdx-1.3.0-1.x86_64.rpm
 ```
 
 Install:
 
 ```sh
-sudo apt install ./dist/lsdx_1.2.1-1_amd64.deb
-sudo rpm -Uvh dist/lsdx-1.2.1-1.x86_64.rpm
+sudo apt install ./dist/lsdx_1.3.0-1_amd64.deb
+sudo rpm -Uvh dist/lsdx-1.3.0-1.x86_64.rpm
 ```
 
 `make package-binary` cross-compiles the static Linux binary; `make
@@ -48,12 +48,14 @@ package.
 
 ## Version
 
-The package version is `1.2.1` in these places:
+The package version is `1.3.0` in these places:
 
 - `internal/version/version.go` (development fallback)
 - `packaging/rpm/lsdx.spec` (`Version`)
+- `packaging/nfpm.yaml` (`version`)
 - `debian/changelog`
 - `PKG_VERSION` in the `Makefile`
+- the man page `.TH` line
 
 Bump them together for a release. The RPM path accepts an override:
 
@@ -70,11 +72,11 @@ On Fedora/RHEL:
 
 ```sh
 sudo dnf install rpm-build golang
-make dist PKG_VERSION=1.2.1
-make package-rpm PKG_VERSION=1.2.1
+make dist PKG_VERSION=1.3.0
+make package-rpm PKG_VERSION=1.3.0
 ```
 
-`make dist` creates `dist/lsdx-1.2.1.tar.gz` with a `lsdx-1.2.1/` top-level
+`make dist` creates `dist/lsdx-1.3.0.tar.gz` with a `lsdx-1.3.0/` top-level
 directory from `HEAD`, so commit packaging changes before building a release.
 `make package-rpm` puts the binary and source RPMs in `dist/`.
 
@@ -87,13 +89,13 @@ rpmbuild -ba packaging/rpm/lsdx.spec \
     --define "_rpmdir $PWD/dist" \
     --define "_builddir $PWD/dist/build" \
     --define "_buildrootdir $PWD/dist/buildroot" \
-    --define "pkgversion 1.2.1"
+    --define "pkgversion 1.3.0"
 ```
 
 Install:
 
 ```sh
-sudo rpm -Uvh dist/lsdx-1.2.1-1.*.$(uname -m).rpm
+sudo rpm -Uvh dist/lsdx-1.3.0-1.*.$(uname -m).rpm
 ```
 
 ## DEB
@@ -105,7 +107,7 @@ sudo apt install build-essential debhelper dpkg-dev fakeroot golang-go
 make package-deb
 ```
 
-The resulting `lsdx_1.2.1_<arch>.deb` is written to the parent directory.
+The resulting `lsdx_1.3.0_<arch>.deb` is written to the parent directory.
 `dpkg-buildpackage` runs the Go tests unless `DEB_BUILD_OPTIONS=nocheck` is set.
 
 Equivalent manual build:
@@ -117,7 +119,7 @@ dpkg-buildpackage -us -uc -b
 Install:
 
 ```sh
-sudo apt install ../lsdx_1.2.1_$(dpkg --print-architecture).deb
+sudo apt install ../lsdx_1.3.0_$(dpkg --print-architecture).deb
 ```
 
 The source format is `3.0 (native)`, so no separate `.orig.tar.gz` is needed.

@@ -558,6 +558,9 @@ func scanSingleFile(abs string, info fs.FileInfo, opts Options) (*entry.Snapshot
 		}
 	}
 	snap := &entry.Snapshot{Root: filepath.Dir(abs), Entries: []entry.Entry{e}, IsFile: true}
+	if opts.OnEntry != nil {
+		opts.OnEntry(&snap.Entries[0])
+	}
 	return snap, nil
 }
 

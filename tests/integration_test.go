@@ -711,7 +711,7 @@ func TestHeatmap(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("code=%d err=%s", r.code, r.stderr)
 	}
-	for _, want := range []string{"5 files", "1 directory", "181K", "apparent", "LARGEST DIRECTORIES", "sub/", "LARGEST FILES", "big.bin", "h1.dat", "TOTAL"} {
+	for _, want := range []string{"5 files", "1 dir", "181K", "apparent", "TOP-LEVEL", "sub/", "LARGEST FILES", "big.bin", "h1.dat", "TOTAL"} {
 		if !strings.Contains(r.stdout, want) {
 			t.Fatalf("heatmap missing %q:\n%s", want, r.stdout)
 		}
@@ -724,7 +724,7 @@ func TestHeatmap(t *testing.T) {
 	}
 
 	r = run(t, dir, nil, "--heatmap", "--allocated", "--width", "100", "--color=never", "--icons=never")
-	if r.code != 0 || !strings.Contains(r.stdout, "allocated") {
+	if r.code != 0 || !strings.Contains(r.stdout, "on disk") {
 		t.Fatalf("allocated mode: code=%d\n%s", r.code, r.stdout)
 	}
 
@@ -734,6 +734,178 @@ func TestHeatmap(t *testing.T) {
 	}
 	if !strings.Contains(r.stdout, "depth 1") || !strings.Contains(r.stdout, "≥") {
 		t.Fatalf("depth limit not surfaced:\n%s", r.stdout)
+	}
+}
+
+func TestTrashSubcommand(t *testing.T) {
+	dir := t.TempDir()
+	trashDir := t.TempDir()
+	env := []string{"LSDX_TRASH_DIR=" + trashDir}
+	for _, d := range []string{filepath.Join(dir, "sub"), filepath.Join(dir, ".git", "objects", "pack")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, filepath.Join(dir, "big.log"), "big")
+	write(t, filepath.Join(dir, "sub", "old.log"), "old")
+	write(t, filepath.Join(dir, "small.txt"), "keep")
+	write(t, filepath.Join(dir, ".git", "objects", "pack", "x.log"), "git")
+
+	// Dry run: shows matches, changes nothing, and skips .git.
+	r := run(t, dir, env, "trash", "ext:log", ".", "--color=never")
+	if r.code != 0 {
+		t.Fatalf("dry-run code=%d err=%s", r.code, r.stderr)
+	}
+	if !strings.Contains(r.stdout, "WOULD TRASH 2 files") ||
+		!strings.Contains(r.stdout, "big.log") ||
+		!strings.Contains(r.stdout, "old.log") {
+		t.Fatalf("dry-run output:\n%s", r.stdout)
+	}
+	if strings.Contains(r.stdout, "x.log") {
+		t.Fatalf(".git should be skipped by default:\n%s", r.stdout)
+	}
+	for _, name := range []string{"big.log", filepath.Join("sub", "old.log")} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Fatalf("dry run moved %s: %v", name, err)
+		}
+	}
+
+	// --all includes .git.
+	r = run(t, dir, env, "trash", "ext:log", ".", "--all", "--color=never")
+	if r.code != 0 || !strings.Contains(r.stdout, "WOULD TRASH 3 files") {
+		t.Fatalf("--all: code=%d\n%s", r.code, r.stdout)
+	}
+
+	// Move for real.
+	r = run(t, dir, env, "trash", "ext:log", ".", "--yes", "--color=never")
+	if r.code != 0 || !strings.Contains(r.stdout, "TRASHED 2 files") || !strings.Contains(r.stdout, "restore with") {
+		t.Fatalf("trash: code=%d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+	for _, name := range []string{"big.log", filepath.Join("sub", "old.log")} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Fatalf("%s still exists after trash", name)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "small.txt")); err != nil {
+		t.Fatalf("unmatched file moved: %v", err)
+	}
+
+	// List and restore.
+	r = run(t, dir, env, "trash", "--list", "--color=never")
+	if r.code != 0 || !strings.Contains(r.stdout, "ext:log") || !strings.Contains(r.stdout, "2") {
+		t.Fatalf("list: code=%d\n%s", r.code, r.stdout)
+	}
+	r = run(t, dir, env, "trash", "--restore", "last", "--color=never")
+	if r.code != 0 || !strings.Contains(r.stdout, "RESTORED 2 items") {
+		t.Fatalf("restore: code=%d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+	for _, name := range []string{"big.log", filepath.Join("sub", "old.log")} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			t.Fatalf("%s not restored: %v", name, err)
+		}
+	}
+}
+
+func TestTrashRefusesRoot(t *testing.T) {
+	dir := t.TempDir()
+	env := []string{"XDG_CONFIG_HOME=" + t.TempDir(), "LSDX_TRASH_DIR=" + t.TempDir()}
+	r := run(t, dir, env, "trash", "ext:log", "/", "--yes")
+	if r.code != 2 || !strings.Contains(r.stderr, "filesystem root") {
+		t.Fatalf("root guard: code=%d err=%q", r.code, r.stderr)
+	}
+}
+
+func TestTrashJSON(t *testing.T) {
+	dir := t.TempDir()
+	env := []string{"LSDX_TRASH_DIR=" + t.TempDir()}
+	write(t, filepath.Join(dir, "a.log"), "a")
+	r := run(t, dir, env, "trash", "ext:log", ".", "--json", "--color=never")
+	if r.code != 0 {
+		t.Fatalf("code=%d err=%s", r.code, r.stderr)
+	}
+	var doc struct {
+		SchemaVersion int  `json:"schema_version"`
+		DryRun        bool `json:"dry_run"`
+		Items         int  `json:"items"`
+		Entries       []struct {
+			Path string `json:"path"`
+			Kind string `json:"kind"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil {
+		t.Fatalf("json: %v\n%s", err, r.stdout)
+	}
+	if doc.SchemaVersion != 1 || !doc.DryRun || doc.Items != 1 || len(doc.Entries) != 1 || doc.Entries[0].Kind != "file" {
+		t.Fatalf("doc=%+v", doc)
+	}
+}
+
+func TestDuSubcommand(t *testing.T) {
+	dir := t.TempDir()
+	writeSized(t, filepath.Join(dir, "big.bin"), 100000)
+	writeSized(t, filepath.Join(dir, "sub", "a.dat"), 50000)
+	writeSized(t, filepath.Join(dir, "sub", "b.dat"), 25000)
+
+	// No path means "." like du; allocated blocks are the default.
+	r := run(t, dir, nil, "du", "--width", "100", "--color=never")
+	if r.code != 0 {
+		t.Fatalf("code=%d err=%s", r.code, r.stderr)
+	}
+	for _, want := range []string{"on disk", "TOP-LEVEL", "SIZE", "FILES", "sub/", "big.bin", "TOTAL"} {
+		if !strings.Contains(r.stdout, want) {
+			t.Fatalf("du missing %q:\n%s", want, r.stdout)
+		}
+	}
+	if strings.Contains(r.stdout, "apparent") {
+		t.Fatalf("du should default to allocated blocks:\n%s", r.stdout)
+	}
+
+	r = run(t, dir, nil, "du", "--apparent", "--width", "100", "--color=never")
+	if r.code != 0 || !strings.Contains(r.stdout, "apparent") {
+		t.Fatalf("--apparent: code=%d\n%s", r.code, r.stdout)
+	}
+
+	// --summary is one machine-friendly line: value, then path.
+	r = run(t, dir, nil, "du", "-s", "--color=never")
+	if r.code != 0 {
+		t.Fatalf("summary code=%d err=%s", r.code, r.stderr)
+	}
+	lines := strings.Split(strings.TrimRight(r.stdout, "\n"), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("summary should be one line:\n%s", r.stdout)
+	}
+	if !strings.HasSuffix(lines[0], dir) || strings.Contains(lines[0], "TOTAL") {
+		t.Fatalf("summary line=%q", lines[0])
+	}
+
+	// The data form is the same heatmap document.
+	r = run(t, dir, nil, "du", "--json", "--color=never")
+	if r.code != 0 {
+		t.Fatalf("json code=%d err=%s", r.code, r.stderr)
+	}
+	var doc struct {
+		SchemaVersion int   `json:"schema_version"`
+		Total         int64 `json:"total"`
+		Allocated     bool  `json:"allocated"`
+		LargestFiles  []struct {
+			Path string `json:"path"`
+		} `json:"largest_files"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil {
+		t.Fatalf("invalid du json: %v\n%s", err, r.stdout)
+	}
+	if doc.SchemaVersion != 1 || doc.Total <= 0 || !doc.Allocated || len(doc.LargestFiles) == 0 {
+		t.Fatalf("du json=%+v", doc)
+	}
+
+	r = run(t, dir, nil, "du", "--depth", "1", "--width", "100", "--color=never")
+	if r.code != 0 || !strings.Contains(r.stdout, "depth 1") {
+		t.Fatalf("depth: code=%d\n%s", r.code, r.stdout)
+	}
+
+	r = run(t, dir, nil, "du", "--allocated", "--apparent")
+	if r.code != 2 || !strings.Contains(r.stderr, "mutually exclusive") {
+		t.Fatalf("conflict: code=%d err=%q", r.code, r.stderr)
 	}
 }
 
@@ -752,14 +924,11 @@ func TestHeatmapPrunesNestedDirectories(t *testing.T) {
 		t.Fatalf("sections missing:\n%s", r.stdout)
 	}
 	dirs, files := r.stdout[:cut], r.stdout[cut:]
-	if !strings.Contains(dirs, "app/") {
-		t.Fatalf("largest app missing:\n%s", dirs)
-	}
-	if !strings.Contains(dirs, "top-level") || !strings.Contains(dirs, "nested omitted") {
-		t.Fatalf("header should explain pruning:\n%s", dirs)
+	if !strings.Contains(dirs, "TOP-LEVEL") || !strings.Contains(dirs, "app/") {
+		t.Fatalf("top-level app missing:\n%s", dirs)
 	}
 	if strings.Contains(dirs, "app/Contents/") || strings.Contains(dirs, "app/Contents/MacOS/") {
-		t.Fatalf("nested directories duplicated subtree bytes:\n%s", dirs)
+		t.Fatalf("top-level view should only show immediate children:\n%s", dirs)
 	}
 	if !strings.Contains(files, "app/Contents/MacOS/bin") {
 		t.Fatalf("file detail lost:\n%s", files)

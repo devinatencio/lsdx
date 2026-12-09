@@ -110,6 +110,8 @@ type flagValues struct {
 	bars          bool
 	sizes         bool
 	allocated     bool
+	apparent      bool
+	summary       bool
 	nested        bool
 	top           int
 	dirsFirst     bool
@@ -211,7 +213,7 @@ func registerFlags(cmd *cobra.Command, f *flagValues) {
 	fs.BoolVar(&f.blocks, "blocks", false, "print allocated 512-byte blocks (implies --long)")
 	fs.BoolVar(&f.total, "total", false, "print a per-section total (implies --long)")
 	fs.BoolVar(&f.allocated, "allocated", false, "heatmap: count allocated blocks instead of apparent size")
-	fs.IntVar(&f.top, "top", 10, "heatmap: rows in each ranking")
+	fs.IntVar(&f.top, "top", 10, "heatmap: rows in the largest-files ranking")
 	fs.BoolVar(&f.nested, "nested", false, "heatmap: keep nested directories instead of pruning them")
 	fs.StringArrayVar(&f.ignore, "ignore", nil, "ignore glob (repeatable): base name or root-relative path")
 	fs.StringArrayVar(&f.ignore, "exclude", nil, "alias for --ignore (repeatable)")
@@ -280,6 +282,8 @@ type runOptions struct {
 	mime          bool
 	git           bool
 	allocated     bool
+	apparent      bool
+	summary       bool
 	nested        bool
 	top           int
 	images        explorer.ImagesMode
@@ -495,6 +499,15 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 	if f.allocated && !f.heatmap {
 		return nil, usagef("--allocated requires --heatmap")
 	}
+	if f.apparent && !f.heatmap {
+		return nil, usagef("--apparent requires --heatmap or du")
+	}
+	if f.summary && !f.heatmap {
+		return nil, usagef("--summary requires --heatmap or du")
+	}
+	if f.summary && f.json {
+		return nil, usagef("--summary and --json are mutually exclusive")
+	}
 	if changed("top") && !f.heatmap {
 		return nil, usagef("--top requires --heatmap")
 	}
@@ -705,6 +718,10 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 	}
 	owner := cfg.Listing.Owner && !f.noOwner
 	allocated := f.allocated || ((mode == ModeHeatmap || mode == ModeHeatmapJSON) && cfg.Heatmap.Allocated)
+	if f.apparent {
+		// du's default is allocated blocks; --apparent opts out explicitly.
+		allocated = false
+	}
 	top := cfg.Heatmap.Top
 	if changed("top") {
 		top = f.top
@@ -889,6 +906,8 @@ func resolve(f *flagValues, changed func(string) bool, cfg config.Config, env te
 		mime:          mime,
 		git:           gitStatus,
 		allocated:     allocated,
+		apparent:      f.apparent,
+		summary:       f.summary,
 		nested:        f.nested,
 		top:           top,
 		images:        imagesMode,

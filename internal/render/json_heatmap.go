@@ -44,6 +44,7 @@ type heatmapDoc struct {
 type heatItem struct {
 	Path      string  `json:"path"`
 	Size      int64   `json:"size"`
+	Files     int     `json:"files,omitempty"`
 	Percent   float64 `json:"percent"`
 	Unscanned bool    `json:"unscanned,omitempty"`
 }
@@ -85,6 +86,7 @@ func heatItems(items []usage.Item, total int64) []heatItem {
 		out = append(out, heatItem{
 			Path:      it.Rel,
 			Size:      it.Size,
+			Files:     it.Files,
 			Percent:   percentOf(it.Size, total),
 			Unscanned: it.Unscanned,
 		})

@@ -78,6 +78,11 @@ func TestComputeTotalsAndHardlinks(t *testing.T) {
 	if res.LargestF[0].Rel != "a/x" || res.LargestF[1].Rel != "a/sub/y" {
 		t.Fatalf("file order=%+v", res.LargestF)
 	}
+	// The complete first level is a (190), b (25) and link (10). d is a
+	// zero-size duplicate inode, so it contributes nothing to the report.
+	if len(res.Roots) != 3 || res.Roots[0].Rel != "a" || !res.Roots[0].Dir || res.Roots[0].Size != 190 || res.Roots[0].Files != 3 {
+		t.Fatalf("roots=%+v", res.Roots)
+	}
 }
 
 func TestComputePrunesNestedDirectories(t *testing.T) {

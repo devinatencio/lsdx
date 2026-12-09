@@ -414,8 +414,9 @@ headless `-h`, `-T`, `-t`, `-S`, `-x` are already assigned.
 2. Name: `view` vs `preview` vs `cat`. Recommendation: `view`.
 3. Syntax highlighting: **decided for 1.2 — embedded `chroma`**; measure the
    release binary size and revisit only if it becomes a problem.
-4. Trash implementation: native APIs, `gio trash`, `trash-cli`, or a managed
-   `.trash` directory? Must be documented per platform.
+4. Trash implementation: **decided — managed trash under
+   `$XDG_DATA_HOME/lsdx/trash` with a manifest and `--restore`; native OS Trash
+   integration remains a possible follow-up.**
 5. File operations UX: command palette only, or direct keys plus palette?
 6. Should `view` support archives in 1.2, or defer to 2.0? Recommendation:
    defer, but reserve the type.

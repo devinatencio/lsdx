@@ -1,3 +1,14 @@
+lsdx (1.3.0) unstable; urgency=medium
+
+  * Add lsdx du with allocated-block defaults, complete TOP-LEVEL counts,
+    filenames, and JSON.
+  * Add lsx trash: dry-run by default, managed restorable trash, --list and
+    --restore, direct-path support, and JSON.
+  * Make heatmap summaries pill-shaped with size/file/percentage hierarchy.
+  * Keep the scanner read-only; trash is the explicit write path.
+
+ -- Devin Atencio <devin@users.noreply.github.com>  Wed, 09 Dec 2026 00:00:00 +0000
+
 lsdx (1.2.1) unstable; urgency=medium
 
   * Color executable names in grid, one-line, visual and tree views.

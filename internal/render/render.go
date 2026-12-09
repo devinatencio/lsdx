@@ -56,6 +56,8 @@ type Options struct {
 	GitExcluded bool
 	// Top is the heatmap ranking depth (only used by heatmap-json metadata).
 	Top int
+	// Summary prints only the total and path, like `du -s`.
+	Summary bool
 	// Presentation parity with ls.
 	Classify  theme.Mode
 	Hyperlink bool

@@ -62,12 +62,21 @@ const exampleText = `  lsdx                       list the current directory
   lsdx --ignore node_modules --heatmap
                              real disk usage without dependencies
   lsdx --heatmap --top 20    where did the disk space go
+  lsdx du .                  the same answer, du-style, total first
+  lsdx du -s .               one line: just the total
   lsdx / --find Cryptex      find a file anywhere under /
   lsdx find tar.gz ~/Downloads
                              literal search; no *.tar.gz needed
   lsdx find Cryptex.dmg /    same search as a subcommand
   lsdx find 'ext:go size:>1M -path:vendor'
                              query DSL: extension, size and exclusion
+  lsdx trash 'size:>1G' ~/Code
+                             dry-run: review what would be trashed
+  lsdx trash ./scripts.tar   trash one path directly
+  lsdx trash 'size:>1G' --yes
+                             move matches to a restorable trash
+  lsdx trash --list          list trash sessions
+  lsdx trash --restore last  restore the newest session
   lsdx grep TODO src         search file contents with ripgrep
   lsdx grep -i 'func main' --glob '*.go'
                              case-insensitive content search
@@ -128,7 +137,7 @@ Views
   --mime         with --smart, show MIME types instead of descriptions
   --json         stable machine-readable document
   --git          status markers, branch header and deleted rows (any view)
-  --heatmap      recursive disk usage, largest directories and files
+  --heatmap      recursive disk usage: complete top level plus largest files
   --find QUERY   recursive search; prints matching paths
   --find-mode M  auto, exact, literal, glob, regex or fuzzy (default auto)
   --find-format F long listing, short name or raw path (default long)
@@ -136,7 +145,7 @@ Views
   --include-cloud include iCloud/cloud-sync directories in recursive scans
   --find-limit N max matches (default unlimited)
   --allocated    with --heatmap, use allocated blocks instead of apparent size
-  --top N        with --heatmap, rows kept in each ranking
+  --top N        with --heatmap, rows kept in the largest-files ranking
   --nested       with --heatmap, include nested directories (repeats bytes)
   --interactive  full-screen explorer with previews and fuzzy filtering
   --choose       interactive picker; chosen paths are printed to stdout
@@ -155,7 +164,9 @@ Filtering
   --only KINDS   flat listings: all, dirs, files
 
 Subcommands
+  lsdx du [path...]       recursive disk usage, ranked and readable
   lsdx find Q [path...]   find entries by name or path
+  lsdx trash Q [path...]  dry-run, then move matches to a restorable trash
   lsdx grep PATTERN [path...]
                           search file contents with ripgrep
   lsdx view FILE          preview text, images, PDFs, archives and media
@@ -188,6 +199,8 @@ defaults.`,
 	cmd.AddCommand(newDoctorCmd(f))
 	cmd.AddCommand(newAliasCmd())
 	cmd.AddCommand(newFindCmd())
+	cmd.AddCommand(newTrashCmd())
+	cmd.AddCommand(newDuCmd())
 	cmd.AddCommand(newGrepCmd())
 	cmd.AddCommand(newViewCmd())
 	cmd.AddCommand(newThemeCmd(f))
@@ -394,6 +407,7 @@ func runListTo(ctx context.Context, o *runOptions, stdout io.Writer, errw io.Wri
 			Usage:        using,
 			GitExcluded:  excludedGit,
 			Top:          o.top,
+			Summary:      o.summary,
 			Classify:     o.classify,
 			Hyperlink:    o.hyperlink,
 			TimeField:    render.TimeField(o.timeField),

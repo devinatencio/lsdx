@@ -3,6 +3,7 @@ package render
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -16,10 +17,17 @@ func heatUsage() *usage.Result {
 		Files:    1234,
 		Dirs:     87,
 		DirRoots: 87,
+		Roots: []usage.Item{
+			{Rel: "node_modules", Size: 2_400_000, Files: 1114, Dir: true},
+			{Rel: "target", Size: 1_200_000, Files: 87, Dir: true},
+			{Rel: "docs", Size: 478_000, Files: 12, Dir: true},
+			{Rel: "src", Size: 120_000, Files: 20, Dir: true},
+			{Rel: "go.mod", Size: 2_000, Files: 1},
+		},
 		Largest: []usage.Item{
-			{Rel: "node_modules", Size: 2_400_000},
-			{Rel: "target", Size: 1_200_000},
-			{Rel: "src", Size: 120_000},
+			{Rel: "node_modules", Size: 2_400_000, Files: 1114, Dir: true},
+			{Rel: "target", Size: 1_200_000, Files: 87, Dir: true},
+			{Rel: "src", Size: 120_000, Files: 20, Dir: true},
 		},
 		LargestF: []usage.Item{
 			{Rel: "node_modules/foo.js", Size: 240_000},
@@ -42,11 +50,17 @@ func TestHeatmapHeaderAndRows(t *testing.T) {
 	if lines[0] != "~/proj" {
 		t.Fatalf("header=%q", lines[0])
 	}
-	if lines[1] != "1,234 files · 87 directories · 4.0M · apparent" {
+	if lines[1] != "⟨ 4.0M apparent ⟩ · 1,234 files · 87 dirs" {
 		t.Fatalf("summary=%q", lines[1])
 	}
-	if !strings.Contains(got, "LARGEST DIRECTORIES") || !strings.Contains(got, "top 3 of 87") {
-		t.Fatalf("directories section missing:\n%s", got)
+	if !strings.Contains(got, "TOP-LEVEL") || !strings.Contains(got, "SIZE") || !strings.Contains(got, "FILES") {
+		t.Fatalf("top-level section missing:\n%s", got)
+	}
+	if !strings.Contains(got, "1,114") {
+		t.Fatalf("file count missing:\n%s", got)
+	}
+	if strings.Contains(got, "other (") {
+		t.Fatalf("complete first level should not need an other row:\n%s", got)
 	}
 	if !strings.Contains(got, "LARGEST FILES") || !strings.Contains(got, "top 2 of 1234") {
 		t.Fatalf("files section missing:\n%s", got)
@@ -54,8 +68,10 @@ func TestHeatmapHeaderAndRows(t *testing.T) {
 	if !strings.Contains(got, "node_modules/") || !strings.Contains(got, "57%") {
 		t.Fatalf("dir row wrong:\n%s", got)
 	}
-	if !strings.Contains(got, strings.Repeat("█", 14)) {
-		t.Fatalf("top row should fill the bar (scaled to the section max):\n%s", got)
+	// Bars are share of the whole tree now, not scaled to the section max:
+	// node_modules is 57% of 4.2M, so 8 of 14 cells.
+	if !strings.Contains(got, strings.Repeat("█", 8)+strings.Repeat("░", 6)) {
+		t.Fatalf("top row bar should be share-of-total:\n%s", got)
 	}
 	if !strings.Contains(got, "29%") {
 		t.Fatalf("second dir percentage wrong:\n%s", got)
@@ -70,26 +86,53 @@ func TestHeatmapHeaderAndRows(t *testing.T) {
 	}
 }
 
-func TestHeatmapPrunedHeaderExplainsOmission(t *testing.T) {
+func TestHeatmapFlatDirOmitsDuplicateFiles(t *testing.T) {
 	o := heatOptions(t, 100)
 	o.Usage = &usage.Result{
-		Total:    273_000_000,
-		Files:    149,
-		Dirs:     57,
-		DirRoots: 4,
-		Largest: []usage.Item{
-			{Rel: "WD_Security_MACOS", Size: 14_000_000},
-			{Rel: "Source File", Size: 11_000_000},
-			{Rel: "Opera GX Installer.app", Size: 6_900_000},
-			{Rel: "UgreenSupportUtility_Mac.app", Size: 2_500_000},
+		Total:    100,
+		Files:    2,
+		Roots:    []usage.Item{{Rel: "a.txt", Size: 60}, {Rel: "b.txt", Size: 40}},
+		LargestF: []usage.Item{{Rel: "a.txt", Size: 60}, {Rel: "b.txt", Size: 40}},
+	}
+	got := render(t, "heatmap", &entry.Snapshot{Root: "/x"}, o)
+	if strings.Contains(got, "LARGEST FILES") {
+		t.Fatalf("a flat directory already lists every file:\n%s", got)
+	}
+	if strings.Count(got, "a.txt") != 1 {
+		t.Fatalf("duplicate file row:\n%s", got)
+	}
+}
+
+func TestHeatmapShowsCompleteFirstLevel(t *testing.T) {
+	o := heatOptions(t, 100)
+	o.Usage = &usage.Result{
+		Total: 100,
+		Files: 12,
+		Dirs:  12,
+		Roots: []usage.Item{
+			{Rel: "d01", Size: 12, Dir: true},
+			{Rel: "d02", Size: 11, Dir: true},
+			{Rel: "d03", Size: 10, Dir: true},
+			{Rel: "d04", Size: 9, Dir: true},
+			{Rel: "d05", Size: 8, Dir: true},
+			{Rel: "d06", Size: 7, Dir: true},
+			{Rel: "d07", Size: 6, Dir: true},
+			{Rel: "d08", Size: 5, Dir: true},
+			{Rel: "d09", Size: 4, Dir: true},
+			{Rel: "d10", Size: 3, Dir: true},
+			{Rel: "d11", Size: 2, Dir: true},
+			{Rel: "d12", Size: 1, Dir: true},
 		},
 	}
 	got := render(t, "heatmap", &entry.Snapshot{Root: "/x"}, o)
-	if !strings.Contains(got, "4 top-level · 53 nested omitted") {
-		t.Fatalf("pruned header should explain the count:\n%s", got)
+	for i := 1; i <= 12; i++ {
+		name := fmt.Sprintf("d%02d/", i)
+		if !strings.Contains(got, name) {
+			t.Fatalf("first level entry %q missing:\n%s", name, got)
+		}
 	}
-	if strings.Contains(got, "top 4 of 57") {
-		t.Fatalf("misleading top-N header:\n%s", got)
+	if strings.Contains(got, "other (") {
+		t.Fatalf("complete first level should not need an other row:\n%s", got)
 	}
 }
 
@@ -144,7 +187,8 @@ func TestHeatmapPartialAndUnscanned(t *testing.T) {
 		Files:    3,
 		Dirs:     1,
 		Partial:  true,
-		Largest:  []usage.Item{{Rel: "partial", Size: 500, Unscanned: true}},
+		Roots:    []usage.Item{{Rel: "partial", Size: 500, Dir: true, Unscanned: true}},
+		Largest:  []usage.Item{{Rel: "partial", Size: 500, Dir: true, Unscanned: true}},
 		LargestF: []usage.Item{{Rel: "a.bin", Size: 300}},
 	}
 	got := render(t, "heatmap", &entry.Snapshot{Root: "/x"}, o)
@@ -153,6 +197,9 @@ func TestHeatmapPartialAndUnscanned(t *testing.T) {
 	}
 	if !strings.Contains(got, "≥500B") {
 		t.Fatalf("unscanned size not marked:\n%s", got)
+	}
+	if !strings.Contains(got, "…") {
+		t.Fatalf("unscanned file count should be unknown:\n%s", got)
 	}
 }
 
@@ -169,7 +216,7 @@ func TestHeatmapAllocated(t *testing.T) {
 	o := heatOptions(t, 100)
 	o.Usage.Allocated = true
 	got := render(t, "heatmap", &entry.Snapshot{Root: "/x"}, o)
-	if !strings.Contains(got, "allocated") {
+	if !strings.Contains(got, "on disk") {
 		t.Fatalf("allocated mode not shown:\n%s", got)
 	}
 }
@@ -177,8 +224,10 @@ func TestHeatmapAllocated(t *testing.T) {
 func TestHeatmapLongPathsKeepLeaf(t *testing.T) {
 	o := heatOptions(t, 50)
 	o.Usage = &usage.Result{
-		Total:    100,
+		Total:    200,
 		Files:    1,
+		Dirs:     1,
+		Roots:    []usage.Item{{Rel: "dir", Size: 100, Dir: true}},
 		LargestF: []usage.Item{{Rel: "very/deep/directory/tree/structure/with/many/levels/file.txt", Size: 100}},
 	}
 	got := render(t, "heatmap", &entry.Snapshot{Root: "/x"}, o)
@@ -193,6 +242,24 @@ func TestHeatmapEmpty(t *testing.T) {
 	got := render(t, "heatmap", &entry.Snapshot{Root: "/empty"}, o)
 	if !strings.Contains(got, "0 files") || !strings.Contains(got, "TOTAL") {
 		t.Fatalf("empty heatmap:\n%s", got)
+	}
+}
+
+func TestHeatmapSummary(t *testing.T) {
+	o := heatOptions(t, 100)
+	o.Summary = true
+	got := render(t, "heatmap", &entry.Snapshot{Root: "/home/dev/proj"}, o)
+	if got != "4.0M  ~/proj\n" {
+		t.Fatalf("summary=%q", got)
+	}
+	if strings.Contains(got, "LARGEST") || strings.Contains(got, "TOTAL") {
+		t.Fatalf("summary should stand alone:\n%s", got)
+	}
+
+	o.Usage.Partial = true
+	got = render(t, "heatmap", &entry.Snapshot{Root: "/home/dev/proj"}, o)
+	if !strings.HasPrefix(got, "≥ 4.0M  ") {
+		t.Fatalf("partial summary=%q", got)
 	}
 }
 
@@ -224,6 +291,7 @@ func TestHeatmapJSON(t *testing.T) {
 		LargestDirectories []struct {
 			Path      string  `json:"path"`
 			Size      int64   `json:"size"`
+			Files     int     `json:"files"`
 			Percent   float64 `json:"percent"`
 			Unscanned bool    `json:"unscanned"`
 		} `json:"largest_directories"`
@@ -252,7 +320,7 @@ func TestHeatmapJSON(t *testing.T) {
 		t.Fatalf("rankings=%d/%d", len(doc.LargestDirectories), len(doc.LargestFiles))
 	}
 	top := doc.LargestDirectories[0]
-	if top.Path != "node_modules" || top.Size != 2_400_000 || top.Percent != 57.14 || !top.Unscanned {
+	if top.Path != "node_modules" || top.Size != 2_400_000 || top.Files != 1114 || top.Percent != 57.14 || !top.Unscanned {
 		t.Fatalf("top directory=%+v", top)
 	}
 	if doc.LargestFiles[0].Path != "node_modules/foo.js" || doc.LargestFiles[0].Percent != 5.71 {

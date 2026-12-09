@@ -182,6 +182,22 @@ func addBar(ln *line, size, total int64, width int, unknown bool) {
 	ln.add(barRole(ratio), strings.Repeat("█", filled)+strings.Repeat("░", width-filled))
 }
 
+// addShareBar draws a bar scaled to the whole tree. Unlike addBar it does not
+// force a minimum cell: a 0.2% row really is invisible, which keeps every bar
+// in a usage report on the same honest scale.
+func addShareBar(ln *line, size, total int64, width int, unknown bool) {
+	if unknown || size <= 0 || total <= 0 {
+		ln.add(theme.RoleMuted, strings.Repeat("░", width))
+		return
+	}
+	ratio := float64(size) / float64(total)
+	filled := int(ratio*float64(width) + 0.5)
+	if filled > width {
+		filled = width
+	}
+	ln.add(barRole(ratio), strings.Repeat("█", filled)+strings.Repeat("░", width-filled))
+}
+
 func barRole(ratio float64) theme.Role {
 	switch {
 	case ratio >= 0.5:

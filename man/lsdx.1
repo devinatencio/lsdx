@@ -1,4 +1,4 @@
-.TH LSDX 1 "December 2026" "lsdx 1.2.1" "User Commands"
+.TH LSDX 1 "December 2026" "lsdx 1.3.0" "User Commands"
 .SH NAME
 lsdx \- fast, colorful directory lister
 .SH SYNOPSIS
@@ -17,13 +17,21 @@ lsdx \- fast, colorful directory lister
 .B lsdx grep
 \fIpattern\fR [\fIpath\fR...]
 .br
+.B lsdx du
+[\fIpath\fR...]
+.br
+.B lsdx trash
+\fIquery\fR [\fIpath\fR...]
+.br
 .B lsdx themes | theme | doctor | config | alias | completion
 .SH DESCRIPTION
 .B lsdx
 lists directories into a grid by default and provides long, tree, smart,
 visual, heatmap, JSON, name-search and content-search views. The subcommands
-add a one-shot viewer, a full-screen explorer and a ripgrep-backed content
-search. The scanner is read-only, never follows symlinks during traversal, and
+add a one-shot viewer, a full-screen explorer, a ripgrep-backed content
+search and a readable disk-usage report, plus an explicit managed trash. The
+scanner is read-only, never
+follows symlinks during traversal, and
 only collects metadata or file content when a view asks for it. Expensive
 features are opt-in and cancellable.
 .SH VIEWS
@@ -245,6 +253,25 @@ Create, locate or validate the configuration and show value provenance.
 Create or remove a user-level short command name in $XDG_BIN_HOME or
 ~/.local/bin. Packages do not install short names globally.
 .TP
+.B du [path...]
+Recursive disk usage: the total plus a complete TOP-LEVEL table of the
+immediate children (largest first, with \fBFILES\fR and \fBSIZE\fR column
+headers; \fBFILES\fR is the subtree file count) and the largest files. Bars and
+percentages are shares of the whole tree. Counts allocated blocks by default; \fB\-\-apparent\fR sums
+file lengths instead. Supports \fB\-\-depth\fR, \fB\-\-top\fR,
+\fB\-\-summary\fR (\fB\-s\fR, one \fISIZE  PATH\fR line), \fB\-\-nested\fR,
+\fB\-\-ignore\fR, \fB\-\-git\-ignore\fR, \fB\-\-all\fR,
+\fB\-\-include\-cloud\fR and \fB\-\-json\fR. Defaults to \fB.\fR.
+.TP
+.B trash <query> [path...]
+Move matches into a managed, restorable trash. Dry run by default; \fB\-\-yes\fR
+performs the move. An existing path is moved directly; otherwise the query
+language matches \fBfind\fR. Defaults to
+non-directory entries, skips \&.git, refuses the filesystem root and requires
+\fB\-\-force\fR at \fB$HOME\fR. \fB\-\-list\fR lists sessions and
+\fB\-\-restore <id|last>\fR restores one. Nothing is permanently deleted;
+\fB\-\-json\fR emits the preview or result document.
+.TP
 .B find <query> [path...]
 Recursive name search; same as \fB\-\-find\fR. Supports \fB\-\-mode\fR,
 \fB\-\-format\fR, \fB\-\-limit\fR, \fB\-\-fast\fR, \fB\-\-include\-cloud\fR,
@@ -329,6 +356,12 @@ lsdx \-\-compare old/ new/
 lsdx \-\-watch ~/build
 lsdx \-\-tree \-\-depth 3 src
 lsdx \-\-heatmap \-\-ignore node_modules
+lsdx du \-s .
+lsdx du \-\-apparent src
+lsdx trash 'size:>1G' ~/Code
+lsdx trash 'size:>1G' ~/Code \-\-yes
+lsdx trash \-\-list
+lsdx trash \-\-restore last
 lsdx \-\-json
 lsdx / \-\-find Cryptex.dmg
 lsdx \-\-find '*.dmg' \-\-find\-format path
@@ -351,6 +384,7 @@ lsdx alias install lsx
 with no matches, 2 for usage or configuration errors, 130 when interrupted.
 .SH SEE ALSO
 .BR ls (1),
+.BR du (1),
 .BR find (1),
 .BR grep (1),
 .BR rg (1),

@@ -401,6 +401,44 @@ lsx grep --json 'panic\('
 - A missing `rg` is an error with an install hint; there is no silent fallback
   to a second regex engine.
 
+## Trash
+
+`lsdx trash <query> [path...]` uses the same query language as `find`, but
+moves matching entries into a managed, restorable trash. It is a dry run unless
+`--yes` is given.
+
+```sh
+lsdx trash ./scripts.tar              # trash one path directly
+lsdx trash 'size:>1G' ~/Code         # review query matches
+lsdx trash 'size:>1G' ~/Code --yes   # move them
+lsdx trash --list                    # sessions
+lsdx trash --restore last            # undo the newest session
+```
+
+- An existing path is treated as a direct target; otherwise the first argument
+  is a query and the remaining arguments are roots.
+
+- The default match kind is `files`; `--only dirs` or `--only all` opts into
+  directories. A selected directory moves as a whole, and matches inside it
+  are folded into that move.
+- `.git` is skipped by default; `--all` includes it. Other hidden entries are
+  scanned.
+- `$HOME` requires `--force`; the filesystem root is always refused. The trash
+  directory itself is excluded from scans.
+- `--limit`, `--depth`, `--ignore`, `--git-ignore`, `--fast`, `--mode` and
+  `--include-cloud` behave as they do for `find`. The preview lists at most 20
+  rows but the summary always covers every match.
+- The managed trash lives at `$XDG_DATA_HOME/lsdx/trash` (default
+  `~/.local/share/lsdx/trash`); `LSDX_TRASH_DIR` overrides it. Each session
+  writes a manifest with original paths, sizes and modes.
+- Nothing is permanently deleted. `--restore` refuses to overwrite an existing
+  destination and rolls back partial restores.
+- Cross-device moves are refused with a clear error rather than copying and
+  deleting.
+- `--json` emits `{"schema_version":1,"dry_run":…,"query":…,"roots":[…],
+  "items":…,"total":…,"session":…,"entries":[…]}`. `--list --json` emits
+  sessions; `--restore --json` emits the restored session.
+
 ## Presentation
 
 | Flag | Default | Description |
@@ -582,41 +620,58 @@ lsdx --no-pager -lR              # explicit; also the default
 
 ## Disk usage
 
-`--heatmap` scans recursively and prints two rankings plus a total:
+`lsdx du [path...]` reports how much space each path uses and where it went.
+It scans recursively and prints a complete TOP-LEVEL table, the largest files,
+and the total, with proportional bars and share-of-total percentages:
 
 ```
 /path
-1,234 files · 87 directories · 4.2G · apparent
-LARGEST DIRECTORIES  3 top-level · 12 nested omitted
-node_modules/        2.4G  ████████████████ 57%
-...
-LARGEST FILES
-node_modules/foo.js  240M  ███              6%
+⟨ 4.2G on disk ⟩ · 1,234 files · 87 dirs
+
+TOP-LEVEL                      FILES    SIZE
+node_modules/                 12,431    2.4G  █████████░░░░░░░  57%
+.git/                          4,820    980M  ████░░░░░░░░░░░░  23%
+dist/                            187    420M  ██░░░░░░░░░░░░░░  10%
+src/                             642    210M  █░░░░░░░░░░░░░░░   5%
+assets/                           96    190M  █░░░░░░░░░░░░░░░   5%
+
+LARGEST FILES                                           SIZE
+node_modules/foo.js                                     240M  █░░░░░░░░░░░░░░░   6%
 ...
 TOTAL  4.2G
 ```
 
-- Sizes are apparent file bytes by default; `--allocated` uses allocated
-  blocks (`st_blocks * 512`) and sizes can exceed apparent bytes.
+- `du` measures allocated blocks by default (the space files actually occupy
+  on disk); `--apparent` sums file lengths instead. The `--heatmap` view is
+  the same engine with apparent sizes by default and `--allocated` as the
+  opt-in. Allocated sizes (`st_blocks * 512`) can exceed apparent bytes. The
+  summary labels the mode `on disk` or `apparent`. `.git excluded` and
+  `depth N` are shown quietly on the header line.
+- `du` scans `.` when no path is given. `du -s` prints a single
+  `SIZE  PATH` line, like GNU `du -s`, and `du --json` emits the same
+  document as `--heatmap --json`.
 - Hardlinks are counted once per scan, keyed by `(dev, ino)`.
 - Symlinks are never followed; their own size counts.
-- Directory inodes are not counted. Directories are ranked by subtree total,
-  but a directory is omitted when an ancestor is already ranked, so the same
-  bytes are never listed twice (`app/Contents/MacOS` disappears once
-  `app/` is shown). Drill into a row by running `lsdx --heatmap <path>`.
-- The header says exactly what happened: `4 top-level · 53 nested omitted`
-  means every distinct root is shown; `top 4 of 12 top-level · 45 nested
-  omitted` means `--top` also cut the list. `--nested` disables pruning and
-  restores the old `top N of M` listing, duplicates included.
-- Bars are scaled to the largest row in each ranking; the percentage is the
-  share of the whole tree. Small trees therefore still show readable bars.
+- `TOP-LEVEL` is complete: every immediate child of the scanned root —
+  directories and files together — largest first. Nothing is folded into an
+  `other` row. Drill into a row by running `lsdx du <path>`.
+- The `FILES` column is the number of non-directory entries in a directory's
+  subtree. Files show `—`. The column is hidden below 70 columns and is a
+  lower bound when `--depth` stops the walk.
+- `--nested` switches the directory section back to a multi-level ranking,
+  where a parent and its children can both appear. That duplicates bytes by
+  design and is useful only for inspecting unusual trees.
+- Bars are share of the whole tree in every section, so equal lengths mean
+  equal sizes. A row below half a cell draws no filled block; the percentage
+  still shows that it is non-zero.
 - `--depth` limits the walk; the header then shows `depth N` and totals are
   prefixed with `≥`. A directory at the limit is shown with `≥`/`…`.
 - `.git` is skipped by default (and the header says so) because it usually
   dwarfs the work tree; `--all` includes it and other hidden entries.
 - `--ignore` and `--git-ignore` prune before totals are computed, so
-  `lsdx --heatmap --ignore node_modules` reports the size without dependencies.
-- `--top N` controls both rankings (default 10).
+  `lsdx du --ignore node_modules` reports the size without dependencies.
+- `--top N` caps the `LARGEST FILES` ranking (default 10). The header says
+  `top 10 of 1234` when the list is cut; `TOP-LEVEL` is never cut.
 - On a TTY, a throttled `scanning… N entries` progress line is written to
   stderr and cleared before rendering.
 
@@ -782,12 +837,16 @@ Only flags that were explicitly set override the file. See
 | Command | Description |
 |---|---|
 | `lsdx explore [path]` | full-screen explorer (same as `--interactive`) |
+| `lsdx du [path...]` | recursive disk usage: total, rankings, bars (`du -s`, `--json`) |
 | `lsdx themes` | list built-in and user themes with color swatches; `*` marks the active theme |
 | `lsdx theme use <theme>` | write the default theme to the config |
 | `lsdx theme current` | show the effective theme and where it came from |
 | `lsdx theme preview <theme>` | render a sample grid + long listing with a theme |
 | `lsdx themes --verbose` | every role color plus contrast warnings |
 | `lsdx find <query> [path...]` | recursive search (same as `--find`) |
+| `lsdx trash <query> [path...]` | dry-run then move matches to a restorable trash |
+| `lsdx trash --list` | list trash sessions |
+| `lsdx trash --restore <id\|last>` | restore a trash session |
 | `lsdx view <file>` | preview text, image, PDF or binary |
 | `lsdx themes --json` | machine-readable theme list |
 | `lsdx doctor [path]` | resolved terminal, color, icon, link, theme, git and config facts |
@@ -819,7 +878,7 @@ The published schema is [json-schema.json](json-schema.json).
   `dir_roots`, `git_excluded`, `truncated`, `warnings`,
   `largest_directories` and `largest_files`. Each ranking item has `path`,
   `size`, `percent` (share of the whole tree, two decimals) and, for
-  directories, `unscanned`.
+  directories, `files` and `unscanned`.
 - `lsdx themes --json` emits `default`, the effective `active` theme, and every
   theme with its roles as `#rrggbb` hex values and optional `attributes`
   (`bold`, `dim`, `italic`, `underline`).
@@ -967,8 +1026,8 @@ saw. They are **apparent** bytes (`st_size`), not allocated blocks:
   bounds.
 
 `--visual` and `--heatmap` show recursive totals too; the heatmap adds rankings
-and `--allocated` for the equivalent of `du`. For a flat listing, run
-`lsdx --heatmap <path>` or `lsdx --visual`.
+and `--allocated` for allocated-block accounting. For a flat listing, run
+`lsdx du <path>` or `lsdx --visual`.
 
 ## Output rules
 

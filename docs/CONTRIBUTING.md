@@ -16,10 +16,13 @@ Go 1.26 or newer. No cgo, no code generation, no external services.
 
 These are not style preferences; a change that breaks them is a bug:
 
-1. **Read-only.** Never add a write syscall (`os.Remove*`, `os.Rename`,
-   `os.WriteFile`, `os.Create`, `os.OpenFile` with write flags, `os.Chmod`),
-   never execute a discovered file. `internal/fs` has an AST test that fails on
-   violations; keep it that way.
+1. **Read-only scanner.** `internal/fs` must never add a write syscall
+   (`os.Remove*`, `os.Rename`, `os.WriteFile`, `os.Create`, `os.OpenFile` with
+   write flags, `os.Chmod`), and no scan path may execute a discovered file.
+   `internal/fs` has an AST test that fails on violations; keep it that way.
+   Explicit management commands (`trash`, `alias`, `theme`, `config`) live
+   outside the scanner; `trash` may only move files into the managed trash,
+   never unlink, and never follow symlinks.
 2. **No symlink traversal by default.** `os.Root` anchors every scan. If you add
    a path that resolves names, route it through the existing root handle.
 3. **No unbounded goroutines.** Use `fs.parallelFor` or `errgroup.SetLimit`.

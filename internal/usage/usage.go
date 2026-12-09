@@ -36,10 +36,13 @@ type Options struct {
 }
 
 // Item is one row in a ranking. Size is the entry's own size for files and the
-// subtree sum for directories.
+// subtree sum for directories. Files is the number of non-directory entries in
+// the subtree; it is only meaningful for directories.
 type Item struct {
 	Rel       string
 	Size      int64
+	Files     int
+	Dir       bool
 	Unscanned bool
 }
 
@@ -55,6 +58,11 @@ type Result struct {
 	Totals    []int64
 	Largest   []Item // directories, largest first
 	LargestF  []Item // files, largest first
+
+	// Roots is the complete first level of the tree: every immediate child of
+	// the scan root with a non-zero contribution, directories and files
+	// together, largest first.
+	Roots []Item
 }
 
 // Compute aggregates sizes bottom-up. Because the scanner appends every entry
@@ -76,6 +84,7 @@ func Compute(ctx context.Context, snap *entry.Snapshot, opts Options) (*Result, 
 		return res, nil
 	}
 
+	counts := make([]int, n)
 	seen := make(map[inode]struct{})
 	for i := range snap.Entries {
 		if i&1023 == 0 {
@@ -95,6 +104,7 @@ func Compute(ctx context.Context, snap *entry.Snapshot, opts Options) (*Result, 
 			continue
 		}
 		res.Files++
+		counts[i] = 1
 		size := selfSize(e, opts.Allocated)
 		if e.Kind == entry.KindFile && e.Meta.Nlink > 1 && e.Has&entry.NeedOwner != 0 {
 			key := inode{dev: e.Meta.Dev, ino: e.Meta.Ino}
@@ -111,6 +121,7 @@ func Compute(ctx context.Context, snap *entry.Snapshot, opts Options) (*Result, 
 		p := snap.Entries[i].Parent
 		if p >= 0 && int(p) < n {
 			res.Totals[p] += res.Totals[i]
+			counts[p] += counts[i]
 		}
 	}
 	for i := range snap.Entries {
@@ -129,8 +140,9 @@ func Compute(ctx context.Context, snap *entry.Snapshot, opts Options) (*Result, 
 			files.add(Item{Rel: e.Rel, Size: res.Totals[i]})
 		}
 	}
-	res.Largest, res.DirRoots = rankDirectories(snap, res.Totals, top, opts.Nested)
+	res.Largest, res.DirRoots = rankDirectories(snap, res.Totals, counts, top, opts.Nested)
 	res.LargestF = files.items()
+	res.Roots = rankRoots(snap, res.Totals, counts)
 	return res, nil
 }
 
@@ -153,12 +165,12 @@ func selfSize(e *entry.Entry, allocated bool) int64 {
 // of a large folder reports the same bytes; without this filter the top list
 // can show the same space three or four times. The largest ancestor always
 // sorts first, so one pass is enough.
-func rankDirectories(snap *entry.Snapshot, totals []int64, top int, nested bool) ([]Item, int) {
+func rankDirectories(snap *entry.Snapshot, totals []int64, counts []int, top int, nested bool) ([]Item, int) {
 	cands := make([]Item, 0, 64)
 	for i := range snap.Entries {
 		e := &snap.Entries[i]
 		if e.Kind == entry.KindDir && e.Rel != "" && totals[i] > 0 {
-			cands = append(cands, Item{Rel: e.Rel, Size: totals[i], Unscanned: e.Unscanned})
+			cands = append(cands, Item{Rel: e.Rel, Size: totals[i], Files: counts[i], Dir: true, Unscanned: e.Unscanned})
 		}
 	}
 	sort.SliceStable(cands, func(i, j int) bool { return better(cands[i], cands[j]) })
@@ -182,6 +194,21 @@ func rankDirectories(snap *entry.Snapshot, totals []int64, top int, nested bool)
 		}
 	}
 	return out, roots
+}
+
+// rankRoots returns every immediate child of the scan root with a non-zero
+// contribution, largest first. Totals already handle hardlink dedupe.
+func rankRoots(snap *entry.Snapshot, totals []int64, counts []int) []Item {
+	roots := make([]Item, 0, 16)
+	for i := range snap.Entries {
+		e := &snap.Entries[i]
+		if e.Parent >= 0 || e.Deleted || totals[i] <= 0 {
+			continue
+		}
+		roots = append(roots, Item{Rel: e.Rel, Size: totals[i], Files: counts[i], Dir: e.Kind == entry.KindDir, Unscanned: e.Unscanned})
+	}
+	sort.SliceStable(roots, func(i, j int) bool { return better(roots[i], roots[j]) })
+	return roots
 }
 
 func hasRankedAncestor(rel string, kept map[string]struct{}) bool {

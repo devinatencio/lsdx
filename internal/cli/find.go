@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -423,10 +424,7 @@ func runFind(cmd *cobra.Command, o *runOptions) error {
 			break
 		}
 		rootLabel = target
-		root, err := filepath.Abs(target)
-		if err != nil {
-			root = target
-		}
+		root := scanRoot(target)
 		ignore := append([]string(nil), o.ignore...)
 		if o.findFast {
 			ignore = append(ignore, fastIgnore...)
@@ -536,6 +534,19 @@ func runFind(cmd *cobra.Command, o *runOptions) error {
 		printFindLimit(errw, o.findLimit)
 	}
 	return out.Flush()
+}
+
+// scanRoot returns the directory used to resolve snapshot Rel paths. A file
+// target scans one entry whose Rel is its base name, so its parent is the root.
+func scanRoot(target string) string {
+	abs, err := filepath.Abs(target)
+	if err != nil {
+		return target
+	}
+	if info, err := os.Stat(abs); err != nil || !info.IsDir() {
+		return filepath.Dir(abs)
+	}
+	return abs
 }
 
 func printFindLimit(errw io.Writer, limit int) {

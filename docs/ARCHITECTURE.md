@@ -30,14 +30,18 @@ Phase 1–2 status and measured performance: see `README.md` and `docs/BENCHMARK
 3. **One model, many views.** Filesystem metadata is scanned once into a single immutable
    `Snapshot`; every feature (git, detection, usage, rendering) is a decoration over it.
    No feature re-walks the tree.
-4. **Read-only, provably.** The binary never opens a file for writing, never executes a
-   discovered file, and never lets Git refresh the index (`--no-optional-locks`).
+4. **Read-only by default, provably.** Listing, scanning, preview and Git paths never open a
+   file for writing, never execute a discovered file, and never let Git refresh the index
+   (`--no-optional-locks`). For discovered entries the only write path is the explicit
+   `lsx trash` command, which moves files into a managed, restorable trash and never
+   unlinks them.
 5. **Single static binary**, cross-compiled, no cgo, no runtime assets (themes/icons embedded).
 
 ### Non-goals (v1)
 
-Plugin system, remote/SSH backends, file management operations (mv/cp/rm), syntax
-highlighting, i18n, watch mode, Windows-first polish, custom user theme authoring beyond
+Plugin system, remote/SSH backends, general file management (mv/cp/rm); the only write
+operation is the explicit managed trash. Syntax highlighting, i18n, watch mode,
+Windows-first polish, custom user theme authoring beyond
 YAML files.
 
 ---
@@ -108,6 +112,7 @@ internal/
   pool/                       # fixed-ceiling indexed work runner shared by fs and detect
   gitx/                       # repo detect, status collection, porcelain-v2 parser, cache
   usage/                      # recursive du, hardlink dedupe, heatmap data, progress
+  trash/                      # managed, restorable trash sessions and manifests
   theme/                      # palettes (embedded YAML), capability profiles, style resolution
   render/                     # layouts: grid, long, tree, visual, smart, heatmap, json
   explorer/                   # bubbletea model + panes + preview + keymap
@@ -576,8 +581,9 @@ installed by LSDX itself.
 
 ## 13. CLI, config, exit codes
 
-Root command = listing (no subcommands for the default path), plus the small
-subcommands `themes`, `doctor`, `config init`, `config path` and `config check`.
+Root command = listing (no subcommands for the default path), plus the useful
+subcommands `du`, `find`, `trash`, `grep`, `view`, `explore`, `themes`, `theme`,
+`doctor`, `alias` and `config`.
 
 **Mode resolution** is a single function with a table test, because flag combinations are
 where CLIs rot:
