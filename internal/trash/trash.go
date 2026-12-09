@@ -114,11 +114,11 @@ func Move(candidates []Candidate, meta Meta) (*Session, error) {
 		rel := filepath.Join("files", fmt.Sprintf("%04d-%s", i+1, safeBase(filepath.Base(abs))))
 		dest := filepath.Join(sessionDir, rel)
 		if err := os.Rename(abs, dest); err != nil {
-			rollback(sessionDir, moved)
+			cause := fmt.Errorf("trash %q: %w", c.Path, err)
 			if errors.Is(err, syscall.EXDEV) {
-				return nil, fmt.Errorf("trash %q: cross-device move is not supported; keep %s on the same volume as %s", c.Path, c.Path, dir)
+				cause = fmt.Errorf("trash %q: cross-device move is not supported; keep %s on the same volume as %s", c.Path, c.Path, dir)
 			}
-			return nil, fmt.Errorf("trash %q: %w", c.Path, err)
+			return nil, failMove(sessionDir, session, moved, cause)
 		}
 		entry := Entry{
 			Original: abs,
@@ -133,10 +133,36 @@ func Move(candidates []Candidate, meta Meta) (*Session, error) {
 	}
 
 	if err := writeManifest(sessionDir, session); err != nil {
-		rollback(sessionDir, moved)
-		return nil, err
+		return nil, failMove(sessionDir, session, moved, err)
 	}
 	return session, nil
+}
+
+// failMove puts already-moved entries back. If any cannot be restored (for
+// example because the disk is full), the session directory is kept and a
+// recovery manifest is written for the stranded files. Never delete a session
+// directory while it still contains a file.
+func failMove(sessionDir string, session *Session, moved []Entry, cause error) error {
+	stranded := rollback(sessionDir, moved)
+	if len(stranded) == 0 {
+		return cause
+	}
+	rec := &Session{
+		SchemaVersion: SchemaVersion,
+		ID:            session.ID,
+		Created:       session.Created,
+		Roots:         session.Roots,
+		Query:         session.Query,
+		Entries:       stranded,
+	}
+	for _, e := range stranded {
+		rec.Items++
+		rec.Total += e.Size
+	}
+	// Best effort: if the disk is full this may fail too, but the files stay
+	// in the session directory and the error points at it.
+	_ = writeManifest(sessionDir, rec)
+	return fmt.Errorf("%w; %d file(s) could not be moved back and remain in %s", cause, len(stranded), sessionDir)
 }
 
 // List returns sessions newest first. Unreadable or malformed manifests are
@@ -287,11 +313,18 @@ func safeSessionPath(sessionDir, rel string) error {
 	return nil
 }
 
-func rollback(sessionDir string, moved []Entry) {
+func rollback(sessionDir string, moved []Entry) []Entry {
+	var stranded []Entry
 	for i := len(moved) - 1; i >= 0; i-- {
-		_ = os.Rename(filepath.Join(sessionDir, moved[i].Trashed), moved[i].Original)
+		dst := filepath.Join(sessionDir, moved[i].Trashed)
+		if err := os.Rename(dst, moved[i].Original); err != nil {
+			stranded = append(stranded, moved[i])
+		}
 	}
-	_ = os.RemoveAll(sessionDir)
+	if len(stranded) == 0 {
+		_ = os.RemoveAll(sessionDir)
+	}
+	return stranded
 }
 
 func rollbackRestore(sessionDir string, restored []Entry) {

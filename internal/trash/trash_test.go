@@ -134,6 +134,40 @@ func TestMoveRollsBackOnFailure(t *testing.T) {
 	}
 }
 
+func TestRollbackKeepsStrandedFiles(t *testing.T) {
+	src := setup(t)
+	original := filepath.Join(src, "gone", "file.txt")
+	writeFile(t, original, "keep me")
+
+	sessionDir := t.TempDir()
+	dest := filepath.Join(sessionDir, "files", "0001-file.txt")
+	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(original, dest); err != nil {
+		t.Fatal(err)
+	}
+	// Make the original parent disappear so rollback cannot put the file back.
+	if err := os.RemoveAll(filepath.Join(src, "gone")); err != nil {
+		t.Fatal(err)
+	}
+
+	stranded := rollback(sessionDir, []Entry{{
+		Original: original,
+		Trashed:  "files/0001-file.txt",
+		Size:     7,
+	}})
+	if len(stranded) != 1 {
+		t.Fatalf("stranded=%+v", stranded)
+	}
+	if _, err := os.Stat(dest); err != nil {
+		t.Fatalf("rollback deleted the stranded file: %v", err)
+	}
+	if _, err := os.Stat(sessionDir); err != nil {
+		t.Fatalf("rollback removed the session directory: %v", err)
+	}
+}
+
 func TestRestoreInvalidID(t *testing.T) {
 	setup(t)
 	if _, err := Restore("../escape"); err == nil {
