@@ -413,6 +413,8 @@ lsdx trash 'size:>1G' ~/Code         # review query matches
 lsdx trash 'size:>1G' ~/Code --yes   # move them
 lsdx trash --list                    # sessions
 lsdx trash --restore last            # undo the newest session
+lsdx trash --empty                   # dry run: how much is in the trash
+lsdx trash --empty --yes             # permanently delete every session
 ```
 
 - An existing path is treated as a direct target; otherwise the first argument
@@ -431,8 +433,11 @@ lsdx trash --restore last            # undo the newest session
 - The managed trash lives at `$XDG_DATA_HOME/lsdx/trash` (default
   `~/.local/share/lsdx/trash`); `LSDX_TRASH_DIR` overrides it. Each session
   writes a manifest with original paths, sizes and modes.
-- Nothing is permanently deleted. `--restore` refuses to overwrite an existing
-  destination and rolls back partial restores.
+- Nothing is permanently deleted by trashing. `--restore` refuses to overwrite
+  an existing destination and rolls back partial restores.
+- `--empty` is the only permanent deletion path. It is a dry run by default;
+  `--empty --yes` removes every session and cannot be undone. It refuses `/`
+  or `$HOME` as the trash directory.
 - Cross-device moves are refused with a clear error rather than copying and
   deleting.
 - `--json` emits `{"schema_version":1,"dry_run":…,"query":…,"roots":[…],
@@ -847,6 +852,7 @@ Only flags that were explicitly set override the file. See
 | `lsdx trash <query> [path...]` | dry-run then move matches to a restorable trash |
 | `lsdx trash --list` | list trash sessions |
 | `lsdx trash --restore <id\|last>` | restore a trash session |
+| `lsdx trash --empty [--yes]` | dry-run then permanently delete every session |
 | `lsdx view <file>` | preview text, image, PDF or binary |
 | `lsdx themes --json` | machine-readable theme list |
 | `lsdx doctor [path]` | resolved terminal, color, icon, link, theme, git and config facts |

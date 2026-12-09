@@ -47,8 +47,8 @@ Native packaging is included:
 
 ```sh
 make dist                         # source tarball for RPM
-make package-rpm                  # -> dist/lsdx-1.3.1-1.*.rpm
-make package-deb                  # -> ../lsdx_1.3.1_<arch>.deb
+make package-rpm                  # -> dist/lsdx-1.3.2-1.*.rpm
+make package-deb                  # -> ../lsdx_1.3.2_<arch>.deb
 ```
 
 The RPM spec lives at `packaging/rpm/lsdx.spec`; Debian metadata is in

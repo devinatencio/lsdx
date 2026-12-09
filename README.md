@@ -163,14 +163,14 @@ packaging:
 
 ```sh
 make package-rpm     # RPM: dist/*.rpm (needs rpmbuild, Linux)
-make package-deb     # DEB: ../lsdx_1.3.1_*.deb (needs dpkg-buildpackage)
+make package-deb     # DEB: ../lsdx_1.2.1_*.deb (needs dpkg-buildpackage)
 ```
 
 Or build both `.deb` and `.rpm` on any host (including macOS) with
 [nfpm](https://nfpm.goreleaser.com), no `rpmbuild`/`dpkg`/root required:
 
 ```sh
-make package-nfpm                 # dist/lsdx_1.3.1-1_amd64.deb + .x86_64.rpm
+make package-nfpm                 # dist/lsdx_1.2.1-1_amd64.deb + .x86_64.rpm
 make package-nfpm PKG_ARCH=arm64  # arm64
 make package-nfpm-all             # both architectures
 ```
@@ -259,6 +259,8 @@ lsdx trash ./scripts.tar      # trash one path directly
 lsdx trash 'size:>1G' --yes   # move matches to a restorable trash
 lsdx trash --list             # list trash sessions
 lsdx trash --restore last     # undo the newest session
+lsdx trash --empty            # dry run: what is in the trash
+lsdx trash --empty --yes      # permanently delete every session
 lsdx grep -F 'a.b' -C 2 notes.txt
                               # literal pattern with context
 lsdx grep -l --print0 TODO . | xargs -0 ls -l

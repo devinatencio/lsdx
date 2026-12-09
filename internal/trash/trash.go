@@ -269,6 +269,19 @@ func Restore(id string) (*Session, error) {
 	return &s, nil
 }
 
+// Empty permanently removes every session in the managed trash. It is the
+// only operation that destroys data; callers must confirm before calling it.
+func Empty() error {
+	dir, err := Dir()
+	if err != nil {
+		return err
+	}
+	if err := os.RemoveAll(filepath.Join(dir, "sessions")); err != nil {
+		return fmt.Errorf("trash: empty: %w", err)
+	}
+	return nil
+}
+
 func newID() (string, error) {
 	var b [4]byte
 	if _, err := rand.Read(b[:]); err != nil {

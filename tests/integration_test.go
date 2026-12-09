@@ -806,6 +806,41 @@ func TestTrashSubcommand(t *testing.T) {
 	}
 }
 
+func TestTrashEmpty(t *testing.T) {
+	dir := t.TempDir()
+	env := []string{"LSDX_TRASH_DIR=" + t.TempDir()}
+	write(t, filepath.Join(dir, "a.log"), "a")
+
+	r := run(t, dir, env, "trash", "ext:log", ".", "--yes", "--color=never")
+	if r.code != 0 || !strings.Contains(r.stdout, "TRASHED 1 file") {
+		t.Fatalf("trash: code=%d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+
+	// Dry run changes nothing.
+	r = run(t, dir, env, "trash", "--empty", "--color=never")
+	if r.code != 0 || !strings.Contains(r.stdout, "WOULD EMPTY TRASH 1 session") {
+		t.Fatalf("empty preview: code=%d\n%s", r.code, r.stdout)
+	}
+	r = run(t, dir, env, "trash", "--list", "--color=never")
+	if strings.Contains(r.stdout, "no trash sessions") {
+		t.Fatalf("dry run emptied the trash:\n%s", r.stdout)
+	}
+
+	// --yes purges permanently.
+	r = run(t, dir, env, "trash", "--empty", "--yes", "--color=never")
+	if r.code != 0 || !strings.Contains(r.stdout, "EMPTIED TRASH 1 session") {
+		t.Fatalf("empty: code=%d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+	r = run(t, dir, env, "trash", "--list", "--color=never")
+	if !strings.Contains(r.stdout, "no trash sessions") {
+		t.Fatalf("trash still has sessions:\n%s", r.stdout)
+	}
+	r = run(t, dir, env, "trash", "--restore", "last", "--color=never")
+	if r.code != 1 || !strings.Contains(r.stderr, "nothing to restore") {
+		t.Fatalf("restore after empty: code=%d err=%q", r.code, r.stderr)
+	}
+}
+
 func TestTrashRefusesRoot(t *testing.T) {
 	dir := t.TempDir()
 	env := []string{"XDG_CONFIG_HOME=" + t.TempDir(), "LSDX_TRASH_DIR=" + t.TempDir()}

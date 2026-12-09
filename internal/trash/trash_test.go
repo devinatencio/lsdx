@@ -134,6 +134,29 @@ func TestMoveRollsBackOnFailure(t *testing.T) {
 	}
 }
 
+func TestEmpty(t *testing.T) {
+	src := setup(t)
+	path := filepath.Join(src, "file.txt")
+	writeFile(t, path, "gone")
+
+	if _, err := Move([]Candidate{{Path: path, Size: 4}}, Meta{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Empty(); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 0 {
+		t.Fatalf("sessions remain after empty: %+v", sessions)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("empty should not restore the file: %v", err)
+	}
+}
+
 func TestRollbackKeepsStrandedFiles(t *testing.T) {
 	src := setup(t)
 	original := filepath.Join(src, "gone", "file.txt")

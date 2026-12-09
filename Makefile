@@ -1,8 +1,8 @@
 BINARY := lsdx
 GO      ?= go
 VERSION_TAG := $(shell git describe --tags --exact-match 2>/dev/null)
-VERSION ?= $(if $(VERSION_TAG),$(patsubst v%,%,$(VERSION_TAG)),1.3.1)
-PKG_VERSION ?= 1.3.1
+VERSION ?= $(if $(VERSION_TAG),$(patsubst v%,%,$(VERSION_TAG)),1.3.2)
+PKG_VERSION ?= 1.3.2
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 MODULE  := github.com/devinatencio/lsdx

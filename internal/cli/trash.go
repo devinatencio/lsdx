@@ -49,7 +49,7 @@ func newTrashCmd() *cobra.Command {
 		findFormat: "long",
 		findLimit:  0,
 	}
-	var yes, list, force bool
+	var yes, list, empty, force bool
 	var restore string
 	cmd := &cobra.Command{
 		Use:   "trash <query> [path...]",
@@ -57,8 +57,9 @@ func newTrashCmd() *cobra.Command {
 		Long: `Move files that match a query into a managed, restorable trash.
 
 By default this is a dry run: it prints the matches and their total size and
-changes nothing. Pass --yes to move them. Nothing is permanently deleted;
-sessions can be listed with --list and restored with --restore <id|last>.
+changes nothing. Pass --yes to move them. Nothing is permanently deleted by
+the trash operation itself; sessions can be listed with --list and restored
+with --restore <id|last>. Use --empty --yes to permanently remove all sessions.
 
 An existing path can be trashed directly:
   lsdx trash ./scripts.tar
@@ -71,7 +72,9 @@ non-directory entries, skips .git, and requires --force to run at $HOME.`,
   lsdx trash 'size:>1G' ~/Code
   lsdx trash 'ext:log mtime:>30d' --yes .
   lsdx trash --list
-  lsdx trash --restore last`,
+  lsdx trash --restore last
+  lsdx trash --empty
+  lsdx trash --empty --yes`,
 		Args:          cobra.ArbitraryArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -79,12 +82,18 @@ non-directory entries, skips .git, and requires --force to run at $HOME.`,
 			if cfgPath, err := cmd.Flags().GetString("config"); err == nil {
 				f.configPath = cfgPath
 			}
-			if list || restore != "" {
+			if list || restore != "" || empty {
 				if len(args) > 0 {
-					return usagef("--list and --restore do not take a query")
+					return usagef("--list, --restore and --empty do not take a query")
 				}
-				if yes {
-					return usagef("--yes applies only when trashing matches")
+				if empty && (list || restore != "") {
+					return usagef("--empty cannot be combined with --list or --restore")
+				}
+				if yes && !empty {
+					return usagef("--yes applies only when trashing matches or emptying the trash")
+				}
+				if empty {
+					return runTrashEmpty(cmd, f, yes)
 				}
 				if list && restore != "" {
 					return usagef("--list and --restore are mutually exclusive")
@@ -145,6 +154,7 @@ non-directory entries, skips .git, and requires --force to run at $HOME.`,
 	fs.BoolVar(&yes, "yes", false, "move the matches (default is a dry run)")
 	fs.BoolVar(&force, "force", false, "allow trashing from the home directory")
 	fs.BoolVar(&list, "list", false, "list trash sessions")
+	fs.BoolVar(&empty, "empty", false, "permanently delete every session (requires --yes)")
 	fs.StringVar(&restore, "restore", "", "restore a session by id or 'last'")
 	return cmd
 }
@@ -495,6 +505,125 @@ func checkTrashRoots(targets []string, force bool) error {
 			return usagef("refusing to scan the trash directory (%s)", trashDir)
 		}
 	}
+	return nil
+}
+
+func runTrashEmpty(cmd *cobra.Command, f *flagValues, yes bool) error {
+	cfg, err := loadConfig(f)
+	if err != nil {
+		return err
+	}
+	env := detectEnv(cmd, false)
+	opts, err := resolve(f, cmd.Flags().Changed, cfg, env, nil)
+	if err != nil {
+		return err
+	}
+	sessions, err := trash.List()
+	if err != nil {
+		return err
+	}
+	if sessions == nil {
+		sessions = []trash.Session{}
+	}
+	var items int
+	var total int64
+	for _, s := range sessions {
+		items += s.Items
+		total += s.Total
+	}
+	out := cmd.OutOrStdout()
+	if len(sessions) == 0 {
+		if f.json {
+			return writeJSON(out, trashEmptyDoc{SchemaVersion: render.JSONSchemaVersion, DryRun: !yes, Sessions: sessions})
+		}
+		fmt.Fprintln(out, opts.style.Paint(theme.RoleMuted, "trash is empty"))
+		return nil
+	}
+	if !yes {
+		if f.json {
+			return writeJSON(out, trashEmptyDoc{
+				SchemaVersion: render.JSONSchemaVersion, DryRun: true,
+				Sessions: sessions, Items: items, Total: total,
+			})
+		}
+		return printTrashEmptyPreview(out, opts, sessions, items, total)
+	}
+	if err := checkEmptyTrashDir(); err != nil {
+		return err
+	}
+	if err := trash.Empty(); err != nil {
+		return err
+	}
+	if f.json {
+		return writeJSON(out, trashEmptyDoc{
+			SchemaVersion: render.JSONSchemaVersion, DryRun: false,
+			Sessions: sessions, Items: items, Total: total, Emptied: true,
+		})
+	}
+	return printTrashEmptyDone(out, opts, sessions, items, total)
+}
+
+type trashEmptyDoc struct {
+	SchemaVersion int             `json:"schema_version"`
+	DryRun        bool            `json:"dry_run"`
+	Sessions      []trash.Session `json:"sessions"`
+	Items         int             `json:"items"`
+	Total         int64           `json:"total"`
+	Emptied       bool            `json:"emptied,omitempty"`
+}
+
+func checkEmptyTrashDir() error {
+	dir, err := trash.Dir()
+	if err != nil {
+		return err
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	if abs == string(filepath.Separator) {
+		return usagef("refusing to empty the filesystem root")
+	}
+	if home, _ := os.UserHomeDir(); home != "" && abs == home {
+		return usagef("refusing to use the home directory as the trash directory")
+	}
+	return nil
+}
+
+func printTrashEmptyPreview(out io.Writer, o *runOptions, sessions []trash.Session, items int, total int64) error {
+	st := o.style
+	fmt.Fprintf(out, "%s %s · %s · %s\n",
+		st.Paint(theme.RoleHeader, "WOULD EMPTY TRASH"),
+		st.Paint(theme.RoleFile, countNoun(len(sessions), "session")),
+		st.Paint(theme.RoleFile, countNoun(items, "item")),
+		st.Paint(theme.RoleSize, humanize.Bytes(total)))
+	shown := len(sessions)
+	if shown > 10 {
+		shown = 10
+	}
+	for _, s := range sessions[:shown] {
+		fmt.Fprintf(out, "  %s  %s  %s  %s\n",
+			st.Paint(theme.RoleFile, s.ID),
+			st.Paint(theme.RoleMuted, s.Created.Local().Format("2006-01-02 15:04")),
+			st.Paint(theme.RoleMuted, countNoun(s.Items, "item")),
+			st.Paint(theme.RoleSize, humanize.Bytes(s.Total)))
+	}
+	if len(sessions) > shown {
+		fmt.Fprintf(out, "  %s\n", st.Paint(theme.RoleMuted,
+			fmt.Sprintf("… and %s more", countNoun(len(sessions)-shown, "session"))))
+	}
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, st.Paint(theme.RoleMuted, "Re-run with --empty --yes to permanently delete them."))
+	return nil
+}
+
+func printTrashEmptyDone(out io.Writer, o *runOptions, sessions []trash.Session, items int, total int64) error {
+	st := o.style
+	fmt.Fprintf(out, "%s %s · %s · %s\n",
+		st.Paint(theme.RoleHeader, "EMPTIED TRASH"),
+		st.Paint(theme.RoleFile, countNoun(len(sessions), "session")),
+		st.Paint(theme.RoleFile, countNoun(items, "item")),
+		st.Paint(theme.RoleSize, humanize.Bytes(total)))
 	return nil
 }
 

@@ -1,4 +1,4 @@
-.TH LSDX 1 "December 2026" "lsdx 1.3.1" "User Commands"
+.TH LSDX 1 "December 2026" "lsdx 1.2.1" "User Commands"
 .SH NAME
 lsdx \- fast, colorful directory lister
 .SH SYNOPSIS
@@ -269,8 +269,9 @@ performs the move. An existing path is moved directly; otherwise the query
 language matches \fBfind\fR. Defaults to
 non-directory entries, skips \&.git, refuses the filesystem root and requires
 \fB\-\-force\fR at \fB$HOME\fR. \fB\-\-list\fR lists sessions and
-\fB\-\-restore <id|last>\fR restores one. Nothing is permanently deleted;
-\fB\-\-json\fR emits the preview or result document.
+\fB\-\-restore <id|last>\fR restores one. \fB\-\-empty\fR is a dry run;
+\fB\-\-empty \-\-yes\fR permanently deletes every session. Trashing itself
+never deletes; \fB\-\-json\fR emits the preview or result document.
 .TP
 .B find <query> [path...]
 Recursive name search; same as \fB\-\-find\fR. Supports \fB\-\-mode\fR,
@@ -362,6 +363,8 @@ lsdx trash 'size:>1G' ~/Code
 lsdx trash 'size:>1G' ~/Code \-\-yes
 lsdx trash \-\-list
 lsdx trash \-\-restore last
+lsdx trash \-\-empty
+lsdx trash \-\-empty \-\-yes
 lsdx \-\-json
 lsdx / \-\-find Cryptex.dmg
 lsdx \-\-find '*.dmg' \-\-find\-format path
