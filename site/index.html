@@ -29,6 +29,8 @@
     --sky: #38bdf8;
     --amber: #fbbf24;
     --pink: #f472b6;
+    --purple: #bb9af7;
+    --light: #c0caf5;
     --red: #fb7185;
     --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
     --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -101,7 +103,7 @@
   .term-body pre { margin: 0; font-family: var(--mono); font-size: 11.5px; line-height: 1.66; color: #d6f5e7; white-space: pre; }
   .term-panel[hidden] { display: none; }
   .muted { color: var(--faint); } .dim { color: var(--faint); }
-  .c-green { color: var(--green); } .c-lime { color: var(--lime); } .c-sky { color: var(--sky); } .c-amber { color: var(--amber); } .c-pink { color: var(--pink); } .c-white { color: #fff; }
+  .c-green { color: var(--green); } .c-lime { color: var(--lime); } .c-sky { color: var(--sky); } .c-amber { color: var(--amber); } .c-pink { color: var(--pink); } .c-purple { color: var(--purple); } .c-light { color: var(--light); } .c-white { color: #fff; }
   @media (max-width: 980px) { .hero { grid-template-columns: 1fr; padding-top: 54px; gap: 34px; } }
 
   section { padding: 72px 0; }
@@ -212,20 +214,20 @@
         <button class="term-tab" role="tab" id="tab-tree" aria-controls="panel-tree" aria-selected="false">Tree</button>
       </div>
       <div class="term-body">
-        <pre class="term-panel" id="panel-visual" role="tabpanel" aria-labelledby="tab-visual"><span class="muted">$</span> lsdx --visual
-<span class="c-green">~/Code/demo</span>
-<span class="c-green">3 directories · 6 files · 51K</span>
-<span class="dim">────────────────────────────────────────────────</span>
+        <pre class="term-panel" id="panel-visual" role="tabpanel" aria-labelledby="tab-visual"><span class="muted">$</span> lsdx --visual --width 60
+<span class="c-purple">~/Code/demo</span>
+<span class="dim">3 directories · 6 files · 51K</span>
+<span class="dim">────────────────────────────────────────────────────────────</span>
 
-<span class="c-sky">├── assets/</span>              <span class="c-lime">23K (1)</span> <span class="c-green">███░░░</span>
-<span class="c-sky">│   └── logo.png</span>         <span class="c-lime">23K</span>     <span class="c-green">██████</span>
-<span class="c-sky">├── docs/</span>                <span class="c-lime">4.9K (1)</span> <span class="c-green">█░░░░░</span>
-<span class="c-sky">│   └── README.md</span>        <span class="c-lime">4.9K</span>     <span class="c-green">██████</span>
-<span class="c-sky">├── go.mod</span>               <span class="c-lime">9B</span>       <span class="c-green">█░░░░░</span>
-<span class="c-sky">└── src/</span>                 <span class="c-lime">22K (3)</span> <span class="c-green">███░░░</span>
-<span class="c-sky">    ├── config.go</span>        <span class="c-lime">2.9K</span>     <span class="c-green">█░░░░░</span>
-<span class="c-sky">    ├── engine.go</span>        <span class="c-lime">7.8K</span>     <span class="c-green">██░░░░</span>
-<span class="c-sky">    └── main.go</span>          <span class="c-lime">12K</span>      <span class="c-green">███░░░</span></pre>
+<span class="dim">├── </span><span class="c-sky">assets/</span>                                   <span class="c-amber">23K</span> <span class="dim">(1)</span> <span class="c-amber">███░░░</span>
+<span class="dim">│   └── </span><span class="c-purple">logo.png</span>                              <span class="c-amber">23K</span>     <span class="c-pink">██████</span>
+<span class="dim">├── </span><span class="c-sky">docs/</span>                                    <span class="c-amber">4.9K</span> <span class="dim">(1)</span> <span class="c-sky">█░░░░░</span>
+<span class="dim">│   └── </span><span class="c-light">README.md</span>                            <span class="c-amber">4.9K</span>     <span class="c-pink">██████</span>
+<span class="dim">├── </span><span class="c-sky">go.mod</span>                                     <span class="c-amber">9B</span>     <span class="c-sky">█░░░░░</span>
+<span class="dim">└── </span><span class="c-sky">src/</span>                                      <span class="c-amber">23K</span> <span class="dim">(3)</span> <span class="c-amber">███░░░</span>
+<span class="dim">    ├── </span><span class="c-sky">config.go</span>                            <span class="c-amber">2.9K</span>     <span class="c-sky">█░░░░░</span>
+<span class="dim">    ├── </span><span class="c-sky">engine.go</span>                            <span class="c-amber">7.8K</span>     <span class="c-sky">██░░░░</span>
+<span class="dim">    └── </span><span class="c-sky">main.go</span>                               <span class="c-amber">12K</span>     <span class="c-amber">███░░░</span></pre>
 
         <pre class="term-panel" id="panel-heatmap" role="tabpanel" aria-labelledby="tab-heatmap" hidden><span class="muted">$</span> lsdx --heatmap --width 72
 <span class="c-green">~/Code/demo</span>
