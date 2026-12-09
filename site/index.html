@@ -203,7 +203,7 @@
     <div class="terminal" aria-label="lsdx terminal demo">
       <div class="term-bar">
         <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-        <span class="term-title">lsdx — ~/Code/lsdx</span>
+        <span class="term-title">lsdx — ~/Code/demo</span>
       </div>
       <div class="term-tabs" role="tablist" aria-label="Demos">
         <button class="term-tab" role="tab" id="tab-visual" aria-controls="panel-visual" aria-selected="true">Visual</button>
@@ -213,7 +213,7 @@
       </div>
       <div class="term-body">
         <pre class="term-panel" id="panel-visual" role="tabpanel" aria-labelledby="tab-visual"><span class="muted">$</span> lsdx --visual
-<span class="c-green">~/Code/lsdx</span>
+<span class="c-green">~/Code/demo</span>
 <span class="c-green">3 directories · 6 files · 51K</span>
 <span class="dim">────────────────────────────────────────────────</span>
 
@@ -228,7 +228,7 @@
 <span class="c-sky">    └── main.go</span>          <span class="c-lime">12K</span>      <span class="c-green">███░░░</span></pre>
 
         <pre class="term-panel" id="panel-heatmap" role="tabpanel" aria-labelledby="tab-heatmap" hidden><span class="muted">$</span> lsdx --heatmap --width 72
-<span class="c-green">~/Code/lsdx</span>
+<span class="c-green">~/Code/demo</span>
 <span class="dim">6 files · 3 directories · 51K · apparent</span>
 <span class="dim">────────────────────────────────────────────────</span>
 
@@ -245,7 +245,7 @@
 <span class="c-white">TOTAL     51K</span></pre>
 
         <pre class="term-panel" id="panel-git" role="tabpanel" aria-labelledby="tab-git" hidden><span class="muted">$</span> lsdx --git --long
-<span class="c-green">~/Code/lsdx</span>  <span class="c-amber">main*</span>
+<span class="c-green">~/Code/demo</span>  <span class="c-amber">main*</span>
 <span class="dim">drwxr-xr-x  dev  staff  4.0K  Dec  7 08:56  assets/</span>
 <span class="c-amber">M</span> <span class="dim">-rw-r--r--</span>  dev  staff  <span class="c-lime">23K</span>   Dec  7 08:56  <span class="c-sky">logo.png</span>
 <span class="c-amber">M</span> <span class="dim">-rw-r--r--</span>  dev  staff  <span class="c-lime">4.9K</span>  Dec  7 08:56  <span class="c-sky">README.md</span>
@@ -256,7 +256,7 @@
 <span class="dim">branch main · 3 modified · 2 added · 1 deleted</span></pre>
 
         <pre class="term-panel" id="panel-tree" role="tabpanel" aria-labelledby="tab-tree" hidden><span class="muted">$</span> lsdx --tree --sizes --depth 2
-<span class="c-green">~/Code/lsdx</span>
+<span class="c-green">~/Code/demo</span>
 <span class="dim">3 directories · 6 files · 51K</span>
 
 <span class="c-sky">assets/</span>                                    <span class="c-lime">23K</span> <span class="c-green">███░░░</span>
@@ -326,7 +326,7 @@
         <div class="code-head"><span>the explorer</span><button class="copy" data-copy="lsdx explore">copy</button></div>
         <pre><span class="muted">$</span> lsdx explore
 
-<span class="c-green">~/Code/lsdx</span>                    <span class="dim">filter: none · 6 files · 51K</span>
+<span class="c-green">~/Code/demo</span>                    <span class="dim">filter: none · 6 files · 51K</span>
 <span class="dim">────────────────────────────────────────────────────────</span>
 <span class="c-green">&gt;</span> <span class="c-sky">assets/</span>             <span class="c-lime">23K</span>   <span class="dim">directory</span>
   <span class="c-sky">docs/</span>               <span class="c-lime">4.9K</span>  <span class="dim">directory</span>
@@ -365,38 +365,36 @@
       </div>
       <div class="search-grid">
         <div class="code-card reveal">
-          <div class="code-head"><span>lsdx find — names + metadata</span><button class="copy" data-copy="lsdx find 'ext:go size:>1M -path:vendor'">copy</button></div>
-          <pre><span class="muted">$</span> lsdx find <span class="c-amber">'ext:go size:&gt;1M -path:vendor'</span>
-<span class="c-sky">/Users/devin/Code/lsdx/internal/engine.go</span>
-<span class="c-sky">/Users/devin/Code/lsdx/internal/tui/model.go</span>
-<span class="c-sky">/Users/devin/Code/lsdx/internal/tui/view.go</span>
+          <div class="code-head"><span>lsdx find — names + metadata</span><button class="copy" data-copy="lsdx find 'ext:go path:cli -path:_test' --format path">copy</button></div>
+          <pre><span class="muted">$</span> lsdx find <span class="c-amber">'ext:go path:cli -path:_test'</span> <span class="c-green">--format path</span>
+<span class="c-sky">~/Code/lsdx/internal/cli/alias.go</span>
+<span class="c-sky">~/Code/lsdx/internal/cli/findquery.go</span>
+<span class="c-sky">~/Code/lsdx/internal/cli/grep.go</span>
+<span class="c-sky">~/Code/lsdx/internal/cli/flags.go</span>
 
-<span class="muted">$</span> lsdx find <span class="c-amber">'mtime:&lt;7d type:file path:src'</span>
-<span class="c-sky">/Users/devin/Code/lsdx/src/main.go</span>
-<span class="c-sky">/Users/devin/Code/lsdx/src/engine.go</span>
+<span class="muted">$</span> lsdx find <span class="c-amber">'ext:go -path:tests -path:_test'</span> <span class="c-green">--format path</span>
+<span class="dim"># every -path: term is an exclusion</span>
+<span class="c-sky">~/Code/lsdx/cmd/lsdx/main.go</span>
+<span class="c-sky">~/Code/lsdx/internal/detect/detect.go</span>
+<span class="c-sky">~/Code/lsdx/internal/gitx/provider.go</span>
 
-<span class="muted">$</span> lsdx find bash <span class="c-green">--fast</span>
-<span class="dim"># literal contains-match, skipping target/.git/node_modules</span>
-<span class="c-sky">/usr/local/bin/bash</span>
-<span class="c-sky">/Users/devin/.bashrc</span></pre>
+<span class="muted">$</span> lsdx find <span class="c-amber">'main.go -path:tests'</span> <span class="c-green">--format path</span>
+<span class="c-sky">~/Code/lsdx/cmd/lsdx/main.go</span></pre>
         </div>
         <div class="code-card reveal">
-          <div class="code-head"><span>lsdx grep — file contents</span><button class="copy" data-copy="lsdx grep -i 'func main' --glob '*.go'">copy</button></div>
-          <pre><span class="muted">$</span> lsdx grep <span class="c-amber">-i 'func main'</span> <span class="c-green">--glob '*.go'</span>
-<span class="c-sky">src/main.go</span>:42:<span class="c-green">func main</span>() {
-<span class="c-sky">cmd/lsdx/main.go</span>:18:<span class="c-green">func main</span>() {
+          <div class="code-head"><span>lsdx grep — file contents</span><button class="copy" data-copy="lsdx grep TODO --glob '*.go'">copy</button></div>
+          <pre><span class="muted">$</span> lsdx grep TODO <span class="c-green">--glob '*.go'</span>
+<span class="c-sky">./internal/cli/grep.go</span>:141:  <span class="c-green">TODO</span> src
+<span class="c-sky">./internal/cli/root.go</span>:71:  lsdx grep <span class="c-green">TODO</span> src
+<span class="c-sky">./tests/integration_test.go</span>:1467:// <span class="c-green">TODO</span> fix
 
-<span class="muted">$</span> lsdx grep <span class="c-amber">-F 'a.b'</span> <span class="c-green">-C 2</span> notes.txt
-<span class="c-sky">notes.txt</span>-11-context line
-<span class="c-sky">notes.txt</span>:12:literal <span class="c-green">a.b</span> match
-<span class="c-sky">notes.txt</span>-13-context line
+<span class="muted">$</span> lsdx grep <span class="c-green">-F 'func main' -c</span> <span class="c-green">--glob '*.go'</span>
+<span class="c-sky">./tests/integration_test.go</span>:<span class="c-lime">21</span>
+<span class="c-sky">./cmd/lsdx/main.go</span>:<span class="c-lime">1</span>
+<span class="c-sky">./internal/cli/grep.go</span>:<span class="c-lime">1</span>
 
 <span class="muted">$</span> lsdx grep <span class="c-green">-l --print0</span> TODO . | xargs -0 ls -l
-<span class="dim"># NUL-safe file list for scripts</span>
-
-<span class="muted">$</span> lsdx grep <span class="c-green">-c 'import'</span> <span class="c-green">--glob '*.go'</span>
-<span class="c-sky">src/main.go</span>:<span class="c-lime">7</span>
-<span class="c-sky">src/engine.go</span>:<span class="c-lime">12</span></pre>
+<span class="dim"># NUL-safe file list for scripts</span></pre>
         </div>
       </div>
 
@@ -404,10 +402,10 @@
         <div class="dsl"><code>ext:go,md</code><span>extension, comma- or pipe-separated</span></div>
         <div class="dsl"><code>size:&gt;1M</code><span>size with &gt; &gt;= &lt; &lt;= or =</span></div>
         <div class="dsl"><code>mtime:&lt;7d</code><span>age in s, m, h, d, w</span></div>
-        <div class="dsl"><code>path:src</code><span>root-relative path or glob</span></div>
+        <div class="dsl"><code>path:cli</code><span>root-relative path or glob</span></div>
         <div class="dsl"><code>type:file</code><span>file, dir, symlink, socket, fifo, device</span></div>
         <div class="dsl"><code>bare</code><span>name or path, case-insensitive</span></div>
-        <div class="dsl"><code>-path:vendor</code><span>negate any term</span></div>
+        <div class="dsl"><code>-path:_test</code><span>negation: exclude matching paths</span></div>
         <div class="dsl"><code>path:"my dir"</code><span>quote values with spaces</span></div>
       </div>
       <p class="search-note reveal">Terms are ANDed. The DSL only activates in auto mode; pass <code>--mode literal|exact|glob|regex|fuzzy</code> to search for the string as-is. <code>lsdx grep</code> needs ripgrep (<code>rg</code>) on <code>PATH</code>; it has <code>--json</code>, <code>--glob</code>, <code>-F</code>, <code>-C</code>, <code>--limit</code>, and grep-style exit codes.</p>
