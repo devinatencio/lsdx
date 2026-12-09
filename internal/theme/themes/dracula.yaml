@@ -20,7 +20,7 @@ roles:
   owner: "#c8c8d0"
   size_warm: "#ffb86c"
   size_hot: "#ff5555"
-  size: "#f1fa8c"
+  size: "#c8c8d0 bold"
   date: "#8592b8"
   icon: "#bd93f9"
   muted: "#6272a4 dim"
