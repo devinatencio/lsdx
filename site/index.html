@@ -256,15 +256,15 @@
 <span class="c-white">TOTAL     51K</span></pre>
 
         <pre class="term-panel" id="panel-git" role="tabpanel" aria-labelledby="tab-git" hidden><span class="muted">$</span> lsdx --git --long
-<span class="c-green">~/Code/demo</span>  <span class="c-amber">main*</span>
-<span class="dim">drwxr-xr-x  dev  staff  4.0K  Dec  7 08:56  assets/</span>
-<span class="c-amber">M</span> <span class="dim">-rw-r--r--</span>  dev  staff  <span class="c-lime">23K</span>   Dec  7 08:56  <span class="c-sky">logo.png</span>
-<span class="c-amber">M</span> <span class="dim">-rw-r--r--</span>  dev  staff  <span class="c-lime">4.9K</span>  Dec  7 08:56  <span class="c-sky">README.md</span>
-<span class="c-green">A</span> <span class="dim">-rw-r--r--</span>  dev  staff  <span class="c-lime">2.9K</span>  Dec  7 08:56  <span class="c-sky">config.go</span>
-<span class="c-green">A</span> <span class="dim">-rw-r--r--</span>  dev  staff  <span class="c-lime">7.8K</span>  Dec  7 08:56  <span class="c-sky">engine.go</span>
-<span class="c-amber">M</span> <span class="dim">-rw-r--r--</span>  dev  staff  <span class="c-lime">12K</span>   Dec  7 08:56  <span class="c-sky">main.go</span>
-<span class="c-red">D</span> <span class="dim">-rw-r--r--</span>  dev  staff  <span class="c-lime">1.2K</span>  Dec  7 08:56  <span class="c-sky">old_test.go</span>
-<span class="dim">branch main · 3 modified · 2 added · 1 deleted</span></pre>
+<span class="c-purple">main</span><span class="dim"> → origin/main</span>
+
+<span class="dim">drwxr-xr-x dev   staff    -</span> <span class="dim">Dec  8 21:03</span> <span class="c-amber">●</span> <span class="c-sky">assets</span>
+<span class="dim">drwxr-xr-x dev   staff    -</span> <span class="dim">Dec  8 21:03</span> <span class="c-amber">●</span> <span class="c-sky">docs</span>
+<span class="dim">-rw-r--r-- dev   staff  12B</span> <span class="dim">Dec  8 21:03</span> <span class="c-green">✓</span> <span class="c-sky">go.mod</span>
+<span class="dim">-rw-r--r-- dev   staff  10B</span> <span class="dim">Dec  8 21:03</span> <span class="c-sky">+</span> <span class="c-light">notes.txt</span>
+<span class="dim">   deleted  -     -       -            -</span> <span class="c-red">- old_test.go</span>
+<span class="dim">drwxr-xr-x dev   staff    -</span> <span class="dim">Dec  8 21:03</span> <span class="c-amber">●</span> <span class="c-sky">src</span>
+<span class="dim">-rw-r--r-- dev   staff   7B</span> <span class="dim">Dec  8 21:03</span> <span class="c-green">▲</span> <span class="c-light">staged.txt</span></pre>
 
         <pre class="term-panel" id="panel-tree" role="tabpanel" aria-labelledby="tab-tree" hidden><span class="muted">$</span> lsdx --tree --sizes --depth 2
 <span class="c-green">~/Code/demo</span>
@@ -281,7 +281,7 @@
 <span class="c-sky">go.mod</span>                                    <span class="c-lime">9B</span>  <span class="c-green">█░░░░░</span></pre>
       </div>
     </div>
-    <p class="term-note">Bars are relative to the parent directory: <span class="mono">█</span> is the row’s share, <span class="mono">░</span> is the remainder. Color rises from blue to pink as the share grows, and the cell count scales with terminal width — this sample is the 6-cell, <span class="mono">--width 60</span> rendering.</p>
+    <p class="term-note" id="term-note">Bars are relative to the parent directory: <span class="mono">█</span> is the row’s share, <span class="mono">░</span> is the remainder. Color rises from blue to pink as the share grows, and the cell count scales with terminal width — this sample is the 6-cell, <span class="mono">--width 60</span> rendering.</p>
     </div>
   </section>
 
@@ -308,7 +308,7 @@
         <article class="card reveal">
           <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 8v8M8 6h3a3 3 0 013 3v1M8 18h3a3 3 0 003-3v-1"/></svg></div>
           <h3>Git-aware</h3>
-          <p>Branch, modified/added/deleted markers, and deleted rows without leaving the listing. Works in every layout and in the explorer.</p>
+          <p>Branch, modified/staged/untracked/deleted markers, and ghost rows for deleted files. Works in every layout and in the explorer.</p>
           <span class="mini">--git · --git-ignore</span>
         </article>
         <article class="card reveal">
@@ -510,12 +510,24 @@
 </footer>
 
 <script>
+  const notes = {
+    'tab-visual': 'Bars are relative to the parent directory: <span class="mono">█</span> is the row’s share, <span class="mono">░</span> is the remainder. Color rises from blue to pink as the share grows, and the cell count scales with terminal width — this sample is the 6-cell, <span class="mono">--width 60</span> rendering.',
+    'tab-heatmap': 'Totals and rankings use apparent size by default; add <span class="mono">--allocated</span> for allocated blocks. Bars compare each row with the largest entry in its section.',
+    'tab-git': 'Markers describe entries in this listing, and directories aggregate their descendants. This is not a full <span class="mono">git status</span>: changes outside the listed directory are not shown.',
+    'tab-tree': 'Tree adds recursive sizes. Hardlinks are counted once, and unreadable or depth-limited directories show <span class="mono">≥</span> or <span class="mono">…</span> for partial totals.'
+  };
+  const setNote = (id) => {
+    const note = document.getElementById('term-note');
+    if (note && notes[id]) note.innerHTML = notes[id];
+  };
+
   document.querySelectorAll('.term-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
       document.querySelectorAll('.term-tab').forEach((t) => t.setAttribute('aria-selected', 'false'));
       document.querySelectorAll('.term-panel').forEach((p) => { p.hidden = true; });
       tab.setAttribute('aria-selected', 'true');
       document.getElementById(tab.getAttribute('aria-controls')).hidden = false;
+      setNote(tab.id);
     });
   });
 
