@@ -135,6 +135,16 @@
   .code-card pre { margin: 0; padding: 16px; overflow-x: auto; font: 12.2px/1.7 var(--mono); color: #d6f5e7; }
   @media (max-width: 900px) { .split, .split.reverse { grid-template-columns: 1fr; gap: 28px; } }
 
+  .search-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .dsl-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; }
+  .dsl { border: 1px solid var(--line); border-radius: 10px; background: rgba(6,16,11,.75); padding: 12px 14px; }
+  .dsl code { color: var(--green); font-size: 12.5px; }
+  .dsl span { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .search-note { color: var(--faint); font-size: 13px; margin-top: 18px; }
+  .search-note code { color: var(--green-soft); }
+  @media (max-width: 900px) { .search-grid { grid-template-columns: 1fr; } .dsl-grid { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 520px) { .dsl-grid { grid-template-columns: 1fr; } }
+
   .install { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: linear-gradient(180deg, rgba(8,19,14,.55), rgba(5,10,8,.3)); }
   .install-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
   .install-card { border: 1px solid var(--line); border-radius: 14px; padding: 20px; background: rgba(6,16,11,.8); }
@@ -165,6 +175,7 @@
     </a>
     <nav class="nav-links" aria-label="Main">
       <a href="#features">Features</a>
+      <a href="#search">Find &amp; grep</a>
       <a href="#explorer">Explorer</a>
       <a href="#craft">Craft</a>
       <a href="#install">Install</a>
@@ -342,6 +353,64 @@
           <li><span class="mono">--choose</span> turns the explorer into a path picker for scripts</li>
         </ul>
       </div>
+    </div>
+  </section>
+
+  <section id="search">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="kicker">Search two ways</div>
+        <h2>Find by name. Grep by content.</h2>
+        <p><span class="mono">lsdx find</span> searches names and metadata with a small query DSL. <span class="mono">lsdx grep</span> searches what is inside the files, using ripgrep as the engine.</p>
+      </div>
+      <div class="search-grid">
+        <div class="code-card reveal">
+          <div class="code-head"><span>lsdx find — names + metadata</span><button class="copy" data-copy="lsdx find 'ext:go size:>1M -path:vendor'">copy</button></div>
+          <pre><span class="muted">$</span> lsdx find <span class="c-amber">'ext:go size:&gt;1M -path:vendor'</span>
+<span class="c-sky">/Users/devin/Code/lsdx/internal/engine.go</span>
+<span class="c-sky">/Users/devin/Code/lsdx/internal/tui/model.go</span>
+<span class="c-sky">/Users/devin/Code/lsdx/internal/tui/view.go</span>
+
+<span class="muted">$</span> lsdx find <span class="c-amber">'mtime:&lt;7d type:file path:src'</span>
+<span class="c-sky">/Users/devin/Code/lsdx/src/main.go</span>
+<span class="c-sky">/Users/devin/Code/lsdx/src/engine.go</span>
+
+<span class="muted">$</span> lsdx find bash <span class="c-green">--fast</span>
+<span class="dim"># literal contains-match, skipping target/.git/node_modules</span>
+<span class="c-sky">/usr/local/bin/bash</span>
+<span class="c-sky">/Users/devin/.bashrc</span></pre>
+        </div>
+        <div class="code-card reveal">
+          <div class="code-head"><span>lsdx grep — file contents</span><button class="copy" data-copy="lsdx grep -i 'func main' --glob '*.go'">copy</button></div>
+          <pre><span class="muted">$</span> lsdx grep <span class="c-amber">-i 'func main'</span> <span class="c-green">--glob '*.go'</span>
+<span class="c-sky">src/main.go</span>:42:<span class="c-green">func main</span>() {
+<span class="c-sky">cmd/lsdx/main.go</span>:18:<span class="c-green">func main</span>() {
+
+<span class="muted">$</span> lsdx grep <span class="c-amber">-F 'a.b'</span> <span class="c-green">-C 2</span> notes.txt
+<span class="c-sky">notes.txt</span>-11-context line
+<span class="c-sky">notes.txt</span>:12:literal <span class="c-green">a.b</span> match
+<span class="c-sky">notes.txt</span>-13-context line
+
+<span class="muted">$</span> lsdx grep <span class="c-green">-l --print0</span> TODO . | xargs -0 ls -l
+<span class="dim"># NUL-safe file list for scripts</span>
+
+<span class="muted">$</span> lsdx grep <span class="c-green">-c 'import'</span> <span class="c-green">--glob '*.go'</span>
+<span class="c-sky">src/main.go</span>:<span class="c-lime">7</span>
+<span class="c-sky">src/engine.go</span>:<span class="c-lime">12</span></pre>
+        </div>
+      </div>
+
+      <div class="dsl-grid reveal" aria-label="lsdx find query DSL">
+        <div class="dsl"><code>ext:go,md</code><span>extension, comma- or pipe-separated</span></div>
+        <div class="dsl"><code>size:&gt;1M</code><span>size with &gt; &gt;= &lt; &lt;= or =</span></div>
+        <div class="dsl"><code>mtime:&lt;7d</code><span>age in s, m, h, d, w</span></div>
+        <div class="dsl"><code>path:src</code><span>root-relative path or glob</span></div>
+        <div class="dsl"><code>type:file</code><span>file, dir, symlink, socket, fifo, device</span></div>
+        <div class="dsl"><code>bare</code><span>name or path, case-insensitive</span></div>
+        <div class="dsl"><code>-path:vendor</code><span>negate any term</span></div>
+        <div class="dsl"><code>path:"my dir"</code><span>quote values with spaces</span></div>
+      </div>
+      <p class="search-note reveal">Terms are ANDed. The DSL only activates in auto mode; pass <code>--mode literal|exact|glob|regex|fuzzy</code> to search for the string as-is. <code>lsdx grep</code> needs ripgrep (<code>rg</code>) on <code>PATH</code>; it has <code>--json</code>, <code>--glob</code>, <code>-F</code>, <code>-C</code>, <code>--limit</code>, and grep-style exit codes.</p>
     </div>
   </section>
 
