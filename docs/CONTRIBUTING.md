@@ -21,8 +21,9 @@ These are not style preferences; a change that breaks them is a bug:
    write flags, `os.Chmod`), and no scan path may execute a discovered file.
    `internal/fs` has an AST test that fails on violations; keep it that way.
    Explicit management commands (`trash`, `alias`, `theme`, `config`) live
-   outside the scanner; `trash` may only move files into the managed trash,
-   never unlink, and never follow symlinks.
+   outside the scanner. `trash` moves files into the managed trash and never
+   follows symlinks. The separate, explicitly confirmed `trash --purge --yes`
+   path is the only one allowed to unlink matched entries.
 2. **No symlink traversal by default.** `os.Root` anchors every scan. If you add
    a path that resolves names, route it through the existing root handle.
 3. **No unbounded goroutines.** Use `fs.parallelFor` or `errgroup.SetLimit`.

@@ -1,9 +1,25 @@
 package cli
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestCheckPurgeRoots(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("LSDX_TRASH_DIR", t.TempDir())
+	if err := checkPurgeRoots([]string{"/"}); err == nil {
+		t.Fatal("filesystem root should be refused")
+	}
+	if err := checkPurgeRoots([]string{home}); err == nil {
+		t.Fatal("home directory should be refused")
+	}
+	if err := checkPurgeRoots([]string{filepath.Join(home, "sub")}); err != nil {
+		t.Fatalf("subdirectory should be allowed: %v", err)
+	}
+}
 
 func TestCheckEmptyTrashDir(t *testing.T) {
 	t.Setenv("LSDX_TRASH_DIR", "/")

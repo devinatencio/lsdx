@@ -409,6 +409,7 @@ moves matching entries into a managed, restorable trash. It is a dry run unless
 
 ```sh
 lsdx trash ./scripts.tar              # trash one path directly
+lsdx trash ./scripts.tar --purge --yes  # skip the trash, delete permanently
 lsdx trash 'size:>1G' ~/Code         # review query matches
 lsdx trash 'size:>1G' ~/Code --yes   # move them
 lsdx trash --list                    # sessions
@@ -435,9 +436,12 @@ lsdx trash --empty --yes             # permanently delete every session
   writes a manifest with original paths, sizes and modes.
 - Nothing is permanently deleted by trashing. `--restore` refuses to overwrite
   an existing destination and rolls back partial restores.
-- `--empty` is the only permanent deletion path. It is a dry run by default;
-  `--empty --yes` removes every session and cannot be undone. It refuses `/`
-  or `$HOME` as the trash directory.
+- `--empty` is the only permanent deletion path for the trash itself. It is a
+  dry run by default; `--empty --yes` removes every session and cannot be
+  undone. It refuses `/` or `$HOME` as the trash directory.
+- `--purge` skips the trash and permanently removes the matched paths. It is a
+  dry run unless `--yes` is also given. It refuses `/` and `$HOME` as roots and
+  is the only way for `trash` to unlink a matched entry.
 - Cross-device moves are refused with a clear error rather than copying and
   deleting.
 - `--json` emits `{"schema_version":1,"dry_run":…,"query":…,"roots":[…],
@@ -853,6 +857,7 @@ Only flags that were explicitly set override the file. See
 | `lsdx trash --list` | list trash sessions |
 | `lsdx trash --restore <id\|last>` | restore a trash session |
 | `lsdx trash --empty [--yes]` | dry-run then permanently delete every session |
+| `lsdx trash <query> --purge [--yes]` | skip the trash and delete matches permanently |
 | `lsdx view <file>` | preview text, image, PDF or binary |
 | `lsdx themes --json` | machine-readable theme list |
 | `lsdx doctor [path]` | resolved terminal, color, icon, link, theme, git and config facts |

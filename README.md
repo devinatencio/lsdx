@@ -256,6 +256,8 @@ lsdx grep -i 'func main' --glob '*.go'
                               # case-insensitive, Go files only
 lsdx trash 'size:>1G' ~/Code  # dry-run: review what would be trashed
 lsdx trash ./scripts.tar      # trash one path directly
+lsdx trash ./scripts.tar --purge --yes
+                              # skip the trash; delete permanently
 lsdx trash 'size:>1G' --yes   # move matches to a restorable trash
 lsdx trash --list             # list trash sessions
 lsdx trash --restore last     # undo the newest session
@@ -310,8 +312,8 @@ Themes: [docs/THEMES.md](docs/THEMES.md) · [example](docs/example-theme.yaml).
   executes anything. `os.Root` makes escaping the listed directory a kernel
   guarantee, even through crafted symlinks. A test parses the scanner's AST to
   fail the build if a mutating `os.*` call appears. The only writer is the
-  explicit `lsx trash` command, which moves files into a restorable trash and
-  never unlinks them.
+  explicit `lsx trash` command, which moves files into a restorable trash.
+  Permanent deletion requires the separate, explicit `--purge --yes`.
 - **Sizes can show magnitude.** `--size-color` paints sizes relative to the
   largest file (warm ≥15%, hot ≥50%, 1 MiB floor), and `--bars` adds six-cell
   bars; both imply `--long`, can be enabled in the config, and cost no extra

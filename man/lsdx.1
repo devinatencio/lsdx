@@ -270,8 +270,10 @@ language matches \fBfind\fR. Defaults to
 non-directory entries, skips \&.git, refuses the filesystem root and requires
 \fB\-\-force\fR at \fB$HOME\fR. \fB\-\-list\fR lists sessions and
 \fB\-\-restore <id|last>\fR restores one. \fB\-\-empty\fR is a dry run;
-\fB\-\-empty \-\-yes\fR permanently deletes every session. Trashing itself
-never deletes; \fB\-\-json\fR emits the preview or result document.
+\fB\-\-empty \-\-yes\fR permanently deletes every session. \fB\-\-purge\fR
+skips the trash and permanently removes matches; \fB\-\-purge \-\-yes\fR is the
+explicit confirmation. Trashing itself never deletes; \fB\-\-json\fR emits the
+preview or result document.
 .TP
 .B find <query> [path...]
 Recursive name search; same as \fB\-\-find\fR. Supports \fB\-\-mode\fR,
@@ -361,6 +363,7 @@ lsdx du \-s .
 lsdx du \-\-apparent src
 lsdx trash 'size:>1G' ~/Code
 lsdx trash 'size:>1G' ~/Code \-\-yes
+lsdx trash ./scripts.tar \-\-purge \-\-yes
 lsdx trash \-\-list
 lsdx trash \-\-restore last
 lsdx trash \-\-empty

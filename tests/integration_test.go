@@ -841,6 +841,41 @@ func TestTrashEmpty(t *testing.T) {
 	}
 }
 
+func TestTrashPurge(t *testing.T) {
+	dir := t.TempDir()
+	env := []string{"LSDX_TRASH_DIR=" + t.TempDir()}
+	write(t, filepath.Join(dir, "a.log"), "a")
+	write(t, filepath.Join(dir, "keep.txt"), "keep")
+
+	r := run(t, dir, env, "trash", "ext:log", ".", "--purge", "--color=never")
+	if r.code != 0 || !strings.Contains(r.stdout, "WOULD PURGE 1 file") {
+		t.Fatalf("purge preview: code=%d\n%s", r.code, r.stdout)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a.log")); err != nil {
+		t.Fatalf("dry-run purged the file: %v", err)
+	}
+
+	r = run(t, dir, env, "trash", "ext:log", ".", "--purge", "--yes", "--color=never")
+	if r.code != 0 || !strings.Contains(r.stdout, "PURGED 1 file") {
+		t.Fatalf("purge: code=%d\n%s\n%s", r.code, r.stdout, r.stderr)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a.log")); !os.IsNotExist(err) {
+		t.Fatalf("matched file still exists: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "keep.txt")); err != nil {
+		t.Fatalf("unmatched file removed: %v", err)
+	}
+	r = run(t, dir, env, "trash", "--list", "--color=never")
+	if !strings.Contains(r.stdout, "no trash sessions") {
+		t.Fatalf("purge created a trash session:\n%s", r.stdout)
+	}
+
+	r = run(t, dir, env, "trash", "--purge", "/", "--yes")
+	if r.code != 2 || !strings.Contains(r.stderr, "filesystem root") {
+		t.Fatalf("purge root guard: code=%d err=%q", r.code, r.stderr)
+	}
+}
+
 func TestTrashRefusesRoot(t *testing.T) {
 	dir := t.TempDir()
 	env := []string{"XDG_CONFIG_HOME=" + t.TempDir(), "LSDX_TRASH_DIR=" + t.TempDir()}

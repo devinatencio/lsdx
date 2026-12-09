@@ -79,6 +79,8 @@ const exampleText = `  lsdx                       list the current directory
   lsdx trash --restore last  restore the newest session
   lsdx trash --empty         dry-run: how much is in the trash
   lsdx trash --empty --yes   permanently delete every session
+  lsdx trash ./scripts.tar --purge --yes
+                             skip the trash; permanent delete
   lsdx grep TODO src         search file contents with ripgrep
   lsdx grep -i 'func main' --glob '*.go'
                              case-insensitive content search

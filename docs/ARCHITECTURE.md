@@ -33,8 +33,8 @@ Phase 1–2 status and measured performance: see `README.md` and `docs/BENCHMARK
 4. **Read-only by default, provably.** Listing, scanning, preview and Git paths never open a
    file for writing, never execute a discovered file, and never let Git refresh the index
    (`--no-optional-locks`). For discovered entries the only write path is the explicit
-   `lsx trash` command, which moves files into a managed, restorable trash and never
-   unlinks them.
+   `lsx trash` command, which moves files into a managed, restorable trash.
+   Permanent removal requires the separate, explicitly confirmed `--purge --yes`.
 5. **Single static binary**, cross-compiled, no cgo, no runtime assets (themes/icons embedded).
 
 ### Non-goals (v1)

@@ -16,6 +16,7 @@ import (
 
 	"github.com/devinatencio/lsdx/internal/entry"
 	fsx "github.com/devinatencio/lsdx/internal/fs"
+	"github.com/devinatencio/lsdx/internal/purge"
 	"github.com/devinatencio/lsdx/internal/render"
 	"github.com/devinatencio/lsdx/internal/term"
 	"github.com/devinatencio/lsdx/internal/theme"
@@ -49,7 +50,7 @@ func newTrashCmd() *cobra.Command {
 		findFormat: "long",
 		findLimit:  0,
 	}
-	var yes, list, empty, force bool
+	var yes, list, empty, force, purgeMode bool
 	var restore string
 	cmd := &cobra.Command{
 		Use:   "trash <query> [path...]",
@@ -65,12 +66,17 @@ An existing path can be trashed directly:
   lsdx trash ./scripts.tar
 Otherwise the first argument is a query and the remaining arguments are roots.
 
+Use --purge to skip the trash and delete matches permanently. --purge is a dry
+run unless --yes is also given. Purging cannot be undone and is refused at the
+filesystem root and at $HOME.
+
 The query language is the same as "lsdx find": literal, glob, regex, or the
 DSL (ext:, size:, mtime:, path:, type:, with - to negate). Trash defaults to
 non-directory entries, skips .git, and requires --force to run at $HOME.`,
 		Example: `  lsdx trash ./scripts.tar
   lsdx trash 'size:>1G' ~/Code
   lsdx trash 'ext:log mtime:>30d' --yes .
+  lsdx trash ./scripts.tar --purge --yes
   lsdx trash --list
   lsdx trash --restore last
   lsdx trash --empty
@@ -85,6 +91,9 @@ non-directory entries, skips .git, and requires --force to run at $HOME.`,
 			if list || restore != "" || empty {
 				if len(args) > 0 {
 					return usagef("--list, --restore and --empty do not take a query")
+				}
+				if purgeMode {
+					return usagef("--purge cannot be combined with --list, --restore or --empty")
 				}
 				if empty && (list || restore != "") {
 					return usagef("--empty cannot be combined with --list or --restore")
@@ -107,7 +116,7 @@ non-directory entries, skips .git, and requires --force to run at $HOME.`,
 				// `trash /path/to/file` is a direct move, not a query that
 				// happens to look like a path.
 				if _, err := os.Lstat(args[0]); err == nil {
-					return runTrashDirect(cmd, f, args[0], yes, force)
+					return runTrashDirect(cmd, f, args[0], yes, force, purgeMode)
 				}
 			}
 			f.find = args[0]
@@ -130,7 +139,7 @@ non-directory entries, skips .git, and requires --force to run at $HOME.`,
 			// The preview reports real sizes, including subtree totals for
 			// directories. Owner carries dev/ino/nlink for hardlink dedupe.
 			opts.needs |= entry.NeedSize | entry.NeedOwner
-			return runTrash(cmd, opts, yes, force)
+			return runTrash(cmd, opts, yes, force, purgeMode)
 		},
 	}
 	fs := cmd.Flags()
@@ -152,6 +161,7 @@ non-directory entries, skips .git, and requires --force to run at $HOME.`,
 	fs.BoolVar(&f.noColor, "no-color", false, "disable color (same as --color=never)")
 	fs.BoolVar(&f.all, "all", false, "include .git entries (other hidden entries are always scanned)")
 	fs.BoolVar(&yes, "yes", false, "move the matches (default is a dry run)")
+	fs.BoolVar(&purgeMode, "purge", false, "permanently delete matches instead of trashing them (requires --yes)")
 	fs.BoolVar(&force, "force", false, "allow trashing from the home directory")
 	fs.BoolVar(&list, "list", false, "list trash sessions")
 	fs.BoolVar(&empty, "empty", false, "permanently delete every session (requires --yes)")
@@ -159,24 +169,29 @@ non-directory entries, skips .git, and requires --force to run at $HOME.`,
 	return cmd
 }
 
-func runTrash(cmd *cobra.Command, o *runOptions, yes, force bool) error {
+func runTrash(cmd *cobra.Command, o *runOptions, yes, force, purgeMode bool) error {
 	ctx := cmd.Context()
 	errw := cmd.ErrOrStderr()
 
-	if err := checkTrashRoots(o.targets, force); err != nil {
+	if purgeMode {
+		if err := checkPurgeRoots(o.targets); err != nil {
+			return err
+		}
+	} else if err := checkTrashRoots(o.targets, force); err != nil {
 		return err
 	}
 	hits, err := collectTrashHits(ctx, o, errw)
 	if err != nil {
 		return err
 	}
-	return runTrashHits(cmd, o, hits, yes)
+	return runTrashHits(cmd, o, hits, yes, purgeMode)
 }
 
 // runTrashHits owns the dry-run preview and the move so both query mode and
 // direct-path mode behave identically.
-func runTrashHits(cmd *cobra.Command, o *runOptions, hits []trashHit, yes bool) error {
+func runTrashHits(cmd *cobra.Command, o *runOptions, hits []trashHit, yes, purgeMode bool) error {
 	out := cmd.OutOrStdout()
+	errw := cmd.ErrOrStderr()
 	hits = pruneNestedHits(hits)
 	sortTrashHits(hits)
 	var total int64
@@ -185,16 +200,55 @@ func runTrashHits(cmd *cobra.Command, o *runOptions, hits []trashHit, yes bool) 
 	}
 	if len(hits) == 0 {
 		if o.findJSON {
-			return writeTrashJSON(out, o, nil, 0, !yes, nil)
+			return writeTrashJSON(out, o, nil, 0, !yes, nil, purgeMode, nil)
 		}
-		fmt.Fprintln(out, o.style.Paint(theme.RoleMuted, "no matches"))
+		msg := "no matches"
+		if purgeMode {
+			msg = "no matches to purge"
+		}
+		fmt.Fprintln(out, o.style.Paint(theme.RoleOwner, msg))
 		return nil
 	}
 	if !yes {
 		if o.findJSON {
-			return writeTrashJSON(out, o, hits, total, true, nil)
+			return writeTrashJSON(out, o, hits, total, true, nil, purgeMode, nil)
+		}
+		if purgeMode {
+			return printPurgePreview(out, o, hits, total)
 		}
 		return printTrashPreview(out, o, hits, total)
+	}
+
+	if purgeMode {
+		items := make([]purge.Item, len(hits))
+		for i, h := range hits {
+			items[i] = purge.Item{Path: h.path, Size: h.size}
+		}
+		removed, failures := purge.All(items)
+		var removedTotal int64
+		kindByPath := make(map[string]entry.Kind, len(hits))
+		for _, h := range hits {
+			kindByPath[h.path] = h.kind
+		}
+		removedHits := make([]trashHit, len(removed))
+		for i, r := range removed {
+			removedHits[i] = trashHit{path: r.Path, size: r.Size, kind: kindByPath[r.Path]}
+			removedTotal += r.Size
+		}
+		if o.findJSON {
+			if err := writeTrashJSON(out, o, removedHits, removedTotal, false, nil, true, failures); err != nil {
+				return err
+			}
+		} else {
+			printPurgeDone(out, o, removedHits, removedTotal)
+		}
+		for _, f := range failures {
+			fmt.Fprintf(errw, "lsx purge: %s: %v\n", f.Path, f.Err)
+		}
+		if len(failures) > 0 {
+			return fmt.Errorf("purge: %d path(s) could not be removed", len(failures))
+		}
+		return nil
 	}
 
 	paths := make([]trash.Candidate, len(hits))
@@ -206,13 +260,13 @@ func runTrashHits(cmd *cobra.Command, o *runOptions, hits []trashHit, yes bool) 
 		return err
 	}
 	if o.findJSON {
-		return writeTrashJSON(out, o, hits, total, false, session)
+		return writeTrashJSON(out, o, hits, total, false, session, false, nil)
 	}
 	return printTrashDone(out, o, session, hits)
 }
 
 // runTrashDirect handles `lsx trash /path/to/file` without a query.
-func runTrashDirect(cmd *cobra.Command, f *flagValues, path string, yes, force bool) error {
+func runTrashDirect(cmd *cobra.Command, f *flagValues, path string, yes, force, purgeMode bool) error {
 	cfg, err := loadConfig(f)
 	if err != nil {
 		return err
@@ -228,7 +282,11 @@ func runTrashDirect(cmd *cobra.Command, f *flagValues, path string, yes, force b
 	}
 	o.targets = []string{abs}
 	o.find = ""
-	if err := checkTrashRoots(o.targets, force); err != nil {
+	if purgeMode {
+		if err := checkPurgeRoots(o.targets); err != nil {
+			return err
+		}
+	} else if err := checkTrashRoots(o.targets, force); err != nil {
 		return err
 	}
 	info, err := os.Lstat(abs)
@@ -245,7 +303,7 @@ func runTrashDirect(cmd *cobra.Command, f *flagValues, path string, yes, force b
 	} else {
 		hit.size = info.Size()
 	}
-	return runTrashHits(cmd, o, []trashHit{hit}, yes)
+	return runTrashHits(cmd, o, []trashHit{hit}, yes, purgeMode)
 }
 
 func trashTreeSize(ctx context.Context, root string, o *runOptions) (int64, error) {
@@ -468,7 +526,7 @@ func printTrashPreview(out io.Writer, o *runOptions, hits []trashHit, total int6
 			fmt.Sprintf("… and %s more", humanize.Count(int64(len(hits)-shown)))))
 	}
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, st.Paint(theme.RoleMuted, "Re-run with --yes to move them to the trash."))
+	fmt.Fprintln(out, st.Paint(theme.RolePerm, "Re-run with --yes to move them to the trash."))
 	return nil
 }
 
@@ -484,6 +542,74 @@ func printTrashDone(out io.Writer, o *runOptions, s *trash.Session, hits []trash
 	fmt.Fprintf(out, "%s %s\n",
 		st.Paint(theme.RoleMuted, "restore with"),
 		st.Paint(theme.RoleFile, "lsdx trash --restore "+s.ID))
+	return nil
+}
+
+func printPurgePreview(out io.Writer, o *runOptions, hits []trashHit, total int64) error {
+	st := o.style
+	fmt.Fprintf(out, "%s %s · %s\n",
+		st.Paint(theme.RoleBroken, "WOULD PURGE"),
+		st.Paint(theme.RoleFile, trashCountLabel(hits)),
+		st.Paint(theme.RoleSize, humanize.Bytes(total)))
+
+	shown := len(hits)
+	if shown > trashPreviewLimit {
+		shown = trashPreviewLimit
+	}
+	sizeW := 4
+	for _, h := range hits[:shown] {
+		if n := len(humanize.Bytes(h.size)); n > sizeW {
+			sizeW = n
+		}
+	}
+	for _, h := range hits[:shown] {
+		name, role := h.path, theme.RoleFile
+		switch h.kind {
+		case entry.KindDir:
+			name += "/"
+			role = theme.RoleDirType
+		case entry.KindSymlink:
+			role = theme.RoleSymlink
+		}
+		fmt.Fprintf(out, "  %s  %s\n",
+			st.Paint(theme.RoleSize, fmt.Sprintf("%*s", sizeW, humanize.Bytes(h.size))),
+			st.Paint(role, name))
+	}
+	if len(hits) > shown {
+		fmt.Fprintf(out, "  %s\n", st.Paint(theme.RoleMuted,
+			fmt.Sprintf("… and %s more", humanize.Count(int64(len(hits)-shown)))))
+	}
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, st.Paint(theme.RoleWarn, "This permanently deletes them. Re-run with --purge --yes."))
+	return nil
+}
+
+func printPurgeDone(out io.Writer, o *runOptions, removed []trashHit, total int64) {
+	st := o.style
+	fmt.Fprintf(out, "%s %s · %s\n",
+		st.Paint(theme.RoleBroken, "PURGED"),
+		st.Paint(theme.RoleFile, trashCountLabel(removed)),
+		st.Paint(theme.RoleSize, humanize.Bytes(total)))
+}
+
+func checkPurgeRoots(targets []string) error {
+	home, _ := os.UserHomeDir()
+	trashDir, _ := trash.Dir()
+	for _, target := range targets {
+		abs, err := filepath.Abs(target)
+		if err != nil {
+			continue
+		}
+		if abs == string(filepath.Separator) {
+			return usagef("refusing to purge from the filesystem root; run inside a subdirectory")
+		}
+		if home != "" && abs == home {
+			return usagef("refusing to purge from %s; run inside a subdirectory", home)
+		}
+		if trashDir != "" && (abs == trashDir || pathInside(abs, trashDir)) {
+			return usagef("refusing to purge the trash directory (%s)", trashDir)
+		}
+	}
 	return nil
 }
 
@@ -536,7 +662,7 @@ func runTrashEmpty(cmd *cobra.Command, f *flagValues, yes bool) error {
 		if f.json {
 			return writeJSON(out, trashEmptyDoc{SchemaVersion: render.JSONSchemaVersion, DryRun: !yes, Sessions: sessions})
 		}
-		fmt.Fprintln(out, opts.style.Paint(theme.RoleMuted, "trash is empty"))
+		fmt.Fprintln(out, opts.style.Paint(theme.RoleOwner, "trash is empty"))
 		return nil
 	}
 	if !yes {
@@ -613,7 +739,7 @@ func printTrashEmptyPreview(out io.Writer, o *runOptions, sessions []trash.Sessi
 			fmt.Sprintf("… and %s more", countNoun(len(sessions)-shown, "session"))))
 	}
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, st.Paint(theme.RoleMuted, "Re-run with --empty --yes to permanently delete them."))
+	fmt.Fprintln(out, st.Paint(theme.RoleWarn, "Re-run with --empty --yes to permanently delete them."))
 	return nil
 }
 
@@ -673,7 +799,7 @@ func runTrashAdmin(cmd *cobra.Command, f *flagValues, restore string) error {
 		return writeJSON(out, doc)
 	}
 	if len(sessions) == 0 {
-		fmt.Fprintln(out, opts.style.Paint(theme.RoleMuted, "no trash sessions"))
+		fmt.Fprintln(out, opts.style.Paint(theme.RoleOwner, "no trash sessions"))
 		return nil
 	}
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
@@ -687,23 +813,26 @@ func runTrashAdmin(cmd *cobra.Command, f *flagValues, restore string) error {
 		return err
 	}
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, opts.style.Paint(theme.RoleMuted, "restore with: lsdx trash --restore <id|last>"))
+	fmt.Fprintln(out, opts.style.Paint(theme.RolePerm, "restore with: lsdx trash --restore <id|last>"))
 	return nil
 }
 
-func writeTrashJSON(w io.Writer, o *runOptions, hits []trashHit, total int64, dryRun bool, session *trash.Session) error {
+func writeTrashJSON(w io.Writer, o *runOptions, hits []trashHit, total int64, dryRun bool, session *trash.Session, purged bool, failures []purge.Failure) error {
 	doc := struct {
-		SchemaVersion int             `json:"schema_version"`
-		DryRun        bool            `json:"dry_run"`
-		Query         string          `json:"query,omitempty"`
-		Roots         []string        `json:"roots,omitempty"`
-		Items         int             `json:"items"`
-		Total         int64           `json:"total"`
-		Session       string          `json:"session,omitempty"`
-		Entries       []trashEntryDoc `json:"entries"`
+		SchemaVersion int               `json:"schema_version"`
+		DryRun        bool              `json:"dry_run"`
+		Purged        bool              `json:"purged,omitempty"`
+		Query         string            `json:"query,omitempty"`
+		Roots         []string          `json:"roots,omitempty"`
+		Items         int               `json:"items"`
+		Total         int64             `json:"total"`
+		Session       string            `json:"session,omitempty"`
+		Entries       []trashEntryDoc   `json:"entries"`
+		Failures      []trashFailureDoc `json:"failures,omitempty"`
 	}{
 		SchemaVersion: render.JSONSchemaVersion,
 		DryRun:        dryRun,
+		Purged:        purged,
 		Query:         o.find,
 		Roots:         o.targets,
 		Items:         len(hits),
@@ -712,12 +841,20 @@ func writeTrashJSON(w io.Writer, o *runOptions, hits []trashHit, total int64, dr
 	for _, h := range hits {
 		doc.Entries = append(doc.Entries, trashEntryDoc{Path: h.path, Size: h.size, Kind: h.kind.String()})
 	}
+	for _, f := range failures {
+		doc.Failures = append(doc.Failures, trashFailureDoc{Path: f.Path, Error: f.Err.Error()})
+	}
 	if session != nil {
 		doc.Session = session.ID
 		doc.Items = session.Items
 		doc.Total = session.Total
 	}
 	return writeJSON(w, doc)
+}
+
+type trashFailureDoc struct {
+	Path  string `json:"path"`
+	Error string `json:"error"`
 }
 
 type trashEntryDoc struct {
