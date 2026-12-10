@@ -209,6 +209,7 @@ defaults.`,
 	cmd.AddCommand(newViewCmd())
 	cmd.AddCommand(newThemeCmd(f))
 	cmd.AddCommand(newExploreCmd(stdout))
+	cmd.AddCommand(newLigSpecCmd())
 	return cmd
 }
 

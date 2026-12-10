@@ -163,14 +163,14 @@ packaging:
 
 ```sh
 make package-rpm     # RPM: dist/*.rpm (needs rpmbuild, Linux)
-make package-deb     # DEB: ../lsdx_1.2.1_*.deb (needs dpkg-buildpackage)
+make package-deb     # DEB: ../lsdx_1.5.0_*.deb (needs dpkg-buildpackage)
 ```
 
 Or build both `.deb` and `.rpm` on any host (including macOS) with
 [nfpm](https://nfpm.goreleaser.com), no `rpmbuild`/`dpkg`/root required:
 
 ```sh
-make package-nfpm                 # dist/lsdx_1.2.1-1_amd64.deb + .x86_64.rpm
+make package-nfpm                 # dist/lsdx_1.5.0-1_amd64.deb + .x86_64.rpm
 make package-nfpm PKG_ARCH=arm64  # arm64
 make package-nfpm-all             # both architectures
 ```
@@ -196,6 +196,25 @@ A shell alias is the no-symlink alternative:
 ```sh
 alias lsx=lsdx
 ```
+
+### lig / fig completion
+
+If you use lig (formerly fig), generate user specs from the real command tree:
+
+```sh
+lsdx lig-spec --install --name lsdx --name lsx
+```
+
+Or from a checkout:
+
+```sh
+make lig-specs
+```
+
+The generator writes to the directory reported by `lig specs path`, adds
+positional path completion, and includes the common `-al` / `-la` combined
+aliases. Restart the shell so lig reloads the specs. Use
+`lsdx lig-spec --name lsdx` to print a spec to stdout instead of installing it.
 
 See [packaging/README.md](packaging/README.md) for prerequisites, versioning
 and offline builds.

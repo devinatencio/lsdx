@@ -1,8 +1,8 @@
 BINARY := lsdx
 GO      ?= go
 VERSION_TAG := $(shell git describe --tags --exact-match 2>/dev/null)
-VERSION ?= $(if $(VERSION_TAG),$(patsubst v%,%,$(VERSION_TAG)),1.4.1)
-PKG_VERSION ?= 1.4.1
+VERSION ?= $(if $(VERSION_TAG),$(patsubst v%,%,$(VERSION_TAG)),1.5.0)
+PKG_VERSION ?= 1.5.0
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 MODULE  := github.com/devinatencio/lsdx
@@ -13,7 +13,7 @@ LDFLAGS := -s -w \
 
 .PHONY: build install test test-race bench lint fmt fmt-check clean dist package-rpm package-deb \
 	package-binary package-completions nfpm-config package-nfpm package-deb-nfpm package-rpm-nfpm \
-	package-nfpm-all
+	package-nfpm-all lig-specs
 
 RPMBUILD ?= rpmbuild
 
@@ -30,6 +30,10 @@ RPM_DEFINES := \
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/$(BINARY) ./cmd/lsdx
+
+# Write lig/fig user specs for lsdx and the common lsx alias.
+lig-specs: build
+	./bin/$(BINARY) lig-spec --install --name lsdx --name lsx
 
 install:
 	CGO_ENABLED=0 $(GO) install -trimpath -ldflags "$(LDFLAGS)" ./cmd/lsdx

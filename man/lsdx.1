@@ -1,4 +1,4 @@
-.TH LSDX 1 "December 2026" "lsdx 1.2.1" "User Commands"
+.TH LSDX 1 "December 2026" "lsdx 1.5.0" "User Commands"
 .SH NAME
 lsdx \- fast, colorful directory lister
 .SH SYNOPSIS
@@ -324,6 +324,12 @@ error. The regular listing \fB\-\-theme\fR, \fB\-\-color\fR and
 .TP
 .B completion shell
 Generate shell completion.
+.TP
+.B lig-spec [\-\-install] [\-\-name NAME]
+Generate lig/fig autocomplete specs from the real command tree. With
+\fB\-\-install\fR, write them to the directory reported by
+\fBlig specs path\fR; \fB\-\-name\fR can be repeated to install alias specs.
+Without \fB\-\-install\fR, print one spec to stdout.
 .SH GENERAL
 .TP
 .B \-\-config PATH

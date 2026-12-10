@@ -444,9 +444,10 @@ lsdx trash --empty --yes             # permanently delete every session
   is the only way for `trash` to unlink a matched entry.
 - Cross-device moves are refused with a clear error rather than copying and
   deleting.
-- `--json` emits `{"schema_version":1,"dry_run":…,"query":…,"roots":[…],
-  "items":…,"total":…,"session":…,"entries":[…]}`. `--list --json` emits
-  sessions; `--restore --json` emits the restored session.
+- `--json` emits `{"schema_version":1,"dry_run":…,"purged":…,"query":…,
+  "roots":[…],"items":…,"total":…,"session":…,"entries":[…],
+  "failures":[…]}`. `--list --json` emits sessions; `--restore --json` emits
+  the restored session.
 
 ## Presentation
 
@@ -870,6 +871,7 @@ Only flags that were explicitly set override the file. See
 | `lsdx config init [--force]` | write a commented default config |
 | `lsdx config path` | print the resolved config path |
 | `lsdx completion <shell>` | shell completion (from Cobra) |
+| `lsdx lig-spec [--install --name N]` | generate/install lig autocomplete specs (hidden from `--help`) |
 
 ## JSON output
 

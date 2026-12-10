@@ -5,7 +5,7 @@ package version
 import "fmt"
 
 var (
-	Version = "1.4.1"
+	Version = "1.5.0"
 	Commit  = "none"
 	Date    = "unknown"
 )

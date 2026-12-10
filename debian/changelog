@@ -1,3 +1,10 @@
+lsdx (1.5.0) unstable; urgency=medium
+
+  * Add a built-in `lig-spec` generator for lig/fig autocomplete specs,
+    including root path completion and `-al`/`-la` combined aliases.
+
+ -- Devin Atencio <devin@users.noreply.github.com>  Thu, 10 Dec 2026 00:00:00 +0000
+
 lsdx (1.4.1) unstable; urgency=medium
 
   * Give the size column a distinct neutral color and bold weight so long
